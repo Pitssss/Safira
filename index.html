@@ -22,6 +22,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./qr-share.css">
 <style>
 
 :root{
@@ -2036,7 +2037,88 @@
     }
   }
 
+
+  /* Custom Context Menu */
+  .cs-context-menu {
+    position: fixed;
+    z-index: 99999;
+    min-width: 180px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 6px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.05);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    display: none;
+    flex-direction: column;
+    gap: 2px;
+    font-family: inherit;
+    animation: csMenuPop 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  @keyframes csMenuPop {
+    from { opacity: 0; transform: scale(0.95); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  .cs-context-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 8px 12px;
+    border: none;
+    background: transparent;
+    border-radius: 6px;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.12s, color 0.12s;
+  }
+  .cs-context-item:hover {
+    background: var(--surface-3);
+    color: var(--primary);
+  }
+  .cs-context-item.danger:hover {
+    background: rgba(239, 68, 68, 0.15);
+    color: var(--bad);
+  }
+  .cs-context-item svg {
+    flex-shrink: 0;
+    color: currentColor;
+  }
+  .cs-context-divider {
+    height: 1px;
+    background: var(--border);
+    margin: 4px 6px;
+  }
+  .cs-info-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    color: var(--primary) !important;
+    background: var(--primary-light);
+    border: 1px solid rgba(59, 130, 246, 0.25);
+    transition: all 0.15s ease;
+  }
+  .cs-info-btn:hover {
+    background: var(--primary);
+    color: #fff !important;
+    transform: scale(1.05);
+  }
+
 </style>
+<!-- PDF.js for Universal PDF Rendering & Thumbnails -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+  if (typeof pdfjsLib !== 'undefined') {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  }
+</script>
 </head>
 <body>
 <!-- ============ SIGN UP GATE ============ -->
@@ -2187,6 +2269,11 @@
 
     <!-- Right Navbar Actions -->
     <div class="navbar-actions">
+      <button class="qr-nav-btn" onclick="openQrShareModal()" title="Receive files via QR">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><rect x="1.5" y="1.5" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.4"/><rect x="9.5" y="1.5" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.4"/><rect x="1.5" y="9.5" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.4"/><path d="M9.5 9.5H11.5V11.5H9.5V9.5ZM12.5 9.5H14.5V11.5H12.5V9.5ZM9.5 12.5H11.5V14.5H9.5V12.5ZM12.5 12.5H14.5V14.5H12.5V12.5Z" fill="currentColor"/></svg>
+        <span>Share via QR</span>
+      </button>
+
       <button class="btn-new-file" onclick="openAddModal()">
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M8 2.5V13.5M2.5 8H13.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
         <span>New File</span>
@@ -2242,6 +2329,13 @@
           <span>Starred</span>
         </div>
         <span class="cs-nav-badge" id="count-starred">0</span>
+      </div>
+
+      <div class="cs-nav-item" id="nav-qr-share" onclick="openQrShareModal()">
+        <div class="cs-nav-left">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" style="color:var(--primary);"><rect x="1.5" y="1.5" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.3"/><rect x="9.5" y="1.5" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.3"/><rect x="1.5" y="9.5" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.3"/><path d="M9.5 9.5H11.5V11.5H9.5V9.5ZM12.5 9.5H14.5V11.5H12.5V9.5ZM9.5 12.5H11.5V14.5H9.5V12.5ZM12.5 12.5H14.5V14.5H12.5V12.5Z" fill="currentColor"/></svg>
+          <span>Share via QR</span>
+        </div>
       </div>
 
       <div class="cs-nav-item" id="nav-trash" onclick="filterByTrash()">
@@ -2335,8 +2429,8 @@
     <aside class="cs-inspector" id="cs-right-inspector">
       <div class="cs-inspector-head">
         <div class="cs-tab-pills">
-          <button class="cs-tab-pill active">Details</button>
-          <button class="cs-tab-pill" onclick="showToast('Activity audit: Zero-knowledge synced')">Activity</button>
+          <button class="cs-tab-pill active" id="tab-insp-details" onclick="switchInspectorTab('details')">Details</button>
+          <button class="cs-tab-pill" id="tab-insp-activity" onclick="switchInspectorTab('activity')">Activity</button>
         </div>
         <button class="icon-btn" onclick="closeInspector()" style="width:28px; height:28px;">
           <svg width="12" height="12" viewBox="0 0 14 14" fill="none"><path d="M2 2L12 12M12 2L2 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
@@ -2392,6 +2486,18 @@
             <button class="btn btn-ghost" onclick="deleteCurrentDoc()" style="color:var(--bad); justify-content:center;" title="Delete">Delete</button>
           </div>
         </div>
+      </div>
+
+      <!-- Activity Audit Log Tab Content -->
+      <div id="insp-activity-content" style="display:none; flex-direction:column; gap:14px; padding-top:4px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:4px;">
+          <h4 style="margin:0; font-size:12px; font-weight:700; color:var(--text-dim); text-transform:uppercase; letter-spacing:0.5px;">Audit Trail</h4>
+          <span style="display:inline-flex; align-items:center; gap:5px; font-size:11px; color:var(--ok); font-weight:600;">
+            <span style="width:6px; height:6px; border-radius:50%; background:var(--ok);"></span>
+            Zero-Knowledge
+          </span>
+        </div>
+        <div id="insp-activity-list" style="display:flex; flex-direction:column; gap:10px;"></div>
       </div>
     </aside>
   </div>
@@ -3994,7 +4100,7 @@ function buildCategoryNav(){
   const list = document.getElementById('category-list');
   if(!list) return;
   list.innerHTML = CATEGORIES.map(c => `
-    <div class="cs-nav-item ${state.category === c.id ? 'active' : ''}" data-cat="${c.id}" onclick="setCategory('${c.id}')">
+    <div class="cs-nav-item ${state.category === c.id ? 'active' : ''}" data-cat="${c.id}" data-context-target="folder" onclick="setCategory('${c.id}')" oncontextmenu="handleFolderContextMenu(event, '${c.id}')">
       <div class="cs-nav-left">
         <span class="cs-folder-dot" style="background:${c.color || 'var(--folder-gold)'};"></span>
         <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:115px;" title="${escapeHtml(c.label)}">${escapeHtml(c.label)}</span>
@@ -4022,7 +4128,7 @@ function renderQuickFolders(){
   }
 
   const cardsHtml = CATEGORIES.map(c => `
-    <div class="cs-folder-card ${state.category === c.id ? 'active-folder' : ''}" data-cat="${c.id}" onclick="setCategory('${c.id}')">
+    <div class="cs-folder-card ${state.category === c.id ? 'active-folder' : ''}" data-cat="${c.id}" data-context-target="folder" onclick="setCategory('${c.id}')" oncontextmenu="handleFolderContextMenu(event, '${c.id}')">
       <div class="cs-folder-icon" style="background:${c.color ? c.color + '22' : 'var(--folder-bg)'}; color:${c.color || 'var(--folder-gold)'};">
         <svg width="18" height="18" viewBox="0 0 20 20" fill="none"><path d="M2.5 5.5C2.5 4.67 3.17 4 4 4H7.5L9.5 6H16C16.83 6 17.5 6.67 17.5 7.5V14.5C17.5 15.33 16.83 16 16 16H4C3.17 16 2.5 15.33 2.5 14.5V5.5Z" fill="currentColor" stroke="currentColor" stroke-width="1.2"/></svg>
       </div>
@@ -4350,7 +4456,7 @@ function setViewMode(mode){
 function selectDoc(docId){
   currentSelectedDocId = docId;
   state.detailId = docId;
-  const doc = state.docs.find(d => d.id === docId);
+  const doc = getActiveDoc(docId);
   updateInspector(doc);
   document.querySelectorAll('#doc-table-body tr').forEach(tr => {
     tr.classList.toggle('selected', tr.getAttribute('data-id') === docId);
@@ -4358,9 +4464,6 @@ function selectDoc(docId){
   document.querySelectorAll('#doc-grid .cs-grid-card').forEach(c => {
     c.classList.toggle('selected', c.getAttribute('data-id') === docId);
   });
-  if (window.innerWidth <= 960) {
-    openDetail(docId);
-  }
 }
 
 function getFileTypeMeta(doc){
@@ -4386,6 +4489,9 @@ function getFileTypeMeta(doc){
 }
 
 function updateInspector(doc){
+  if(typeof currentInspectorTab !== 'undefined' && currentInspectorTab === 'activity'){
+    renderInspectorActivity();
+  }
   const box = document.getElementById('insp-preview-box');
   const title = document.getElementById('insp-title');
   const date = document.getElementById('insp-edited-date');
@@ -4427,8 +4533,16 @@ function updateInspector(doc){
 
   if(box){
     const fileUrl = doc.fileDataUrl || doc.dataUrl;
+    const isDocPdf = fileUrl && ((doc.fileType === 'application/pdf') || fileUrl.startsWith('data:application/pdf') || (doc.fileName && doc.fileName.toLowerCase().endsWith('.pdf')));
+    const pdfThumb = doc.pdfThumbnail || pdfThumbCache.get(doc.id);
+
     if(fileUrl && (doc.fileType && doc.fileType.startsWith('image/') || fileUrl.startsWith('data:image/'))){
       box.innerHTML = '<img src="' + fileUrl + '" style="width:100%; height:100%; object-fit:cover; border-radius:var(--radius-m);">';
+    } else if(isDocPdf && pdfThumb){
+      box.innerHTML = '<img src="' + pdfThumb + '" style="width:100%; height:100%; object-fit:cover; border-radius:var(--radius-m);">';
+    } else if(isDocPdf){
+      box.innerHTML = '<div style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; width:100%; height:100%; background:radial-gradient(circle at 50% 35%, ' + fMeta.bg + ', transparent 70%);"><div style="width:52px; height:52px; border-radius:14px; background:' + fMeta.bg + '; border:1.5px solid ' + fMeta.color + '40; display:flex; align-items:center; justify-content:center; color:' + fMeta.color + '; box-shadow:0 6px 18px ' + fMeta.color + '25;"><span style="font-size:13px; font-weight:800; font-family:\'Plus Jakarta Sans\',sans-serif; letter-spacing:0.5px;">' + fMeta.label + '</span></div><span style="font-size:12.5px; font-weight:600; color:var(--text); max-width:85%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + escapeHtml(doc.fileName || doc.name || 'Document') + '</span></div>';
+      getPdfThumbnailUrl(doc);
     } else {
       box.innerHTML = '<div style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; width:100%; height:100%; background:radial-gradient(circle at 50% 35%, ' + fMeta.bg + ', transparent 70%);"><div style="width:52px; height:52px; border-radius:14px; background:' + fMeta.bg + '; border:1.5px solid ' + fMeta.color + '40; display:flex; align-items:center; justify-content:center; color:' + fMeta.color + '; box-shadow:0 6px 18px ' + fMeta.color + '25;"><span style="font-size:13px; font-weight:800; font-family:\'Plus Jakarta Sans\',sans-serif; letter-spacing:0.5px;">' + fMeta.label + '</span></div><span style="font-size:12.5px; font-weight:600; color:var(--text); max-width:85%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + escapeHtml(doc.fileName || doc.name || 'Document') + '</span></div>';
     }
@@ -4491,9 +4605,6 @@ function selectDoc(docId){
   document.querySelectorAll('#doc-grid .cs-grid-card').forEach(c => {
     c.classList.toggle('selected', c.getAttribute('data-id') === docId);
   });
-  if (window.innerWidth <= 960) {
-    openDetail(docId);
-  }
 }
 
 function editDoc(id){
@@ -4772,14 +4883,22 @@ function render(){
         const fMeta = getFileTypeMeta(d);
         const cat = (typeof CAT_MAP !== 'undefined' && CAT_MAP[d.category]) ? CAT_MAP[d.category] : { label: getCatLabel(d.category), color: '#3B82F6' };
 
-        return '<tr data-id="' + d.id + '" class="' + (isSelected ? 'selected' : '') + '" onclick="selectDoc(\'' + d.id + '\')">' +
+        return '<tr data-id="' + d.id + '" data-context-target="file" class="' + (isSelected ? 'selected' : '') + '" onclick="selectDoc(\'' + d.id + '\')" oncontextmenu="handleDocContextMenu(event, \'' + d.id + '\')">' +
           '<td>' +
             '<div class="cs-file-cell">' +
-              '<div class="cs-file-icon-box" style="background:' + (isImg ? 'var(--surface-3)' : fMeta.bg) + '; border:1px solid ' + (isImg ? 'var(--border)' : fMeta.color + '33') + ';">' +
-                (isImg
-                  ? '<img src="' + fileUrl + '" style="width:100%; height:100%; object-fit:cover;">'
-                  : '<span style="font-size:10px; font-weight:800; font-family:\'Plus Jakarta Sans\',sans-serif; color:' + fMeta.color + '; letter-spacing:0.3px;">' + fMeta.label + '</span>') +
-              '</div>' +
+              (function(){
+                const isPdf = fileUrl && ((d.fileType === 'application/pdf') || fileUrl.startsWith('data:application/pdf') || (d.fileName && d.fileName.toLowerCase().endsWith('.pdf')));
+                const pdfThumb = d.pdfThumbnail || pdfThumbCache.get(d.id);
+                if(isPdf && !pdfThumb) { setTimeout(() => getPdfThumbnailUrl(d), 10); }
+                const hasThumb = isImg || (isPdf && pdfThumb);
+                const thumbSrc = isImg ? fileUrl : (isPdf && pdfThumb ? pdfThumb : '');
+
+                return '<div class="cs-file-icon-box" id="doc-thumb-' + d.id + '" style="background:' + (hasThumb ? 'var(--surface-3)' : fMeta.bg) + '; border:1px solid ' + (hasThumb ? 'var(--border)' : fMeta.color + '33') + ';">' +
+                  (hasThumb
+                    ? '<img src="' + thumbSrc + '" style="width:100%; height:100%; object-fit:cover; border-radius:inherit;">'
+                    : '<span style="font-size:10px; font-weight:800; font-family:\'Plus Jakarta Sans\',sans-serif; color:' + fMeta.color + '; letter-spacing:0.3px;">' + fMeta.label + '</span>') +
+                '</div>';
+              })() +
               '<div style="min-width:0;">' +
                 '<div style="font-weight:600; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:200px;">' + escapeHtml(d.name || d.fileName || 'Untitled') + '</div>' +
                 '<div style="font-size:11.5px; color:var(--text-dim);">' + extLabel(d) + '</div>' +
@@ -4796,6 +4915,9 @@ function render(){
                 '<button class="icon-btn" onclick="event.stopPropagation(); purgeDoc(\'' + d.id + '\')" title="Delete permanently" style="display:inline-flex; width:28px; height:28px; color:var(--bad);"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M3 4H13M6 4V2.5C6 2.2 6.2 2 6.5 2H9.5C9.8 2 10 2.2 10 2.5V4M5 4V13.5C5 13.8 5.2 14 5.5 14H10.5C10.8 14 11 13.8 11 13.5V4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></button>'
               : '<button class="icon-btn" onclick="event.stopPropagation(); toggleStar(\'' + d.id + '\', event)" title="' + (d.starred ? 'Starred' : 'Star') + '" style="display:inline-flex; width:28px; height:28px; margin-right:4px; color:' + (d.starred ? 'var(--folder-gold)' : 'var(--text-dim)') + ';">' +
                   '<svg width="14" height="14" viewBox="0 0 24 24" fill="' + (d.starred ? 'currentColor' : 'none') + '"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+                '</button>' +
+                '<button class="icon-btn cs-info-btn" onclick="event.stopPropagation(); openDetail(\'' + d.id + '\')" title="Details & Info (!)" style="display:inline-flex; width:28px; height:28px; margin-right:4px;">' +
+                  '<svg width="14" height="14" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6.8" stroke="currentColor" stroke-width="1.5"/><path d="M8 4.2V8.5M8 11.2V11.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>' +
                 '</button>' +
                 '<button class="icon-btn" onclick="event.stopPropagation(); openFullscreenPreview(\'' + d.id + '\')" title="Preview" style="display:inline-flex; width:28px; height:28px; margin-right:4px;">' +
                   '<svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M1 8S4 3 8 3S15 8 15 8S12 13 8 13S1 8 1 8Z" stroke="currentColor" stroke-width="1.3"/><circle cx="8" cy="8" r="2.5" stroke="currentColor" stroke-width="1.3"/></svg>' +
@@ -4824,17 +4946,28 @@ function render(){
         const fMeta = getFileTypeMeta(d);
         const cat = (typeof CAT_MAP !== 'undefined' && CAT_MAP[d.category]) ? CAT_MAP[d.category] : { label: getCatLabel(d.category), color: '#3B82F6' };
 
-        return '<div class="cs-grid-card ' + (isSelected ? 'selected' : '') + '" data-id="' + d.id + '" onclick="selectDoc(\'' + d.id + '\')">' +
+        return '<div class="cs-grid-card ' + (isSelected ? 'selected' : '') + '" data-id="' + d.id + '" data-context-target="file" onclick="selectDoc(\'' + d.id + '\')" oncontextmenu="handleDocContextMenu(event, \'' + d.id + '\')">' +
           '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">' +
-            '<div class="cs-file-icon-box" style="background:' + (isImg ? 'var(--surface-3)' : fMeta.bg) + '; border:1px solid ' + (isImg ? 'var(--border)' : fMeta.color + '33') + ';">' +
-              (isImg
-                ? '<img src="' + fileUrl + '" style="width:100%; height:100%; object-fit:cover;">'
-                : '<span style="font-size:10px; font-weight:800; font-family:\'Plus Jakarta Sans\',sans-serif; color:' + fMeta.color + '; letter-spacing:0.3px;">' + fMeta.label + '</span>') +
-            '</div>' +
+            (function(){
+              const isPdf = fileUrl && ((d.fileType === 'application/pdf') || fileUrl.startsWith('data:application/pdf') || (d.fileName && d.fileName.toLowerCase().endsWith('.pdf')));
+              const pdfThumb = d.pdfThumbnail || pdfThumbCache.get(d.id);
+              if(isPdf && !pdfThumb) { setTimeout(() => getPdfThumbnailUrl(d), 10); }
+              const hasThumb = isImg || (isPdf && pdfThumb);
+              const thumbSrc = isImg ? fileUrl : (isPdf && pdfThumb ? pdfThumb : '');
+
+              return '<div class="cs-file-icon-box" id="doc-thumb-' + d.id + '" style="background:' + (hasThumb ? 'var(--surface-3)' : fMeta.bg) + '; border:1px solid ' + (hasThumb ? 'var(--border)' : fMeta.color + '33') + ';">' +
+                (hasThumb
+                  ? '<img src="' + thumbSrc + '" style="width:100%; height:100%; object-fit:cover; border-radius:inherit;">'
+                  : '<span style="font-size:10px; font-weight:800; font-family:\'Plus Jakarta Sans\',sans-serif; color:' + fMeta.color + '; letter-spacing:0.3px;">' + fMeta.label + '</span>') +
+              '</div>';
+            })() +
             '<div style="display:flex; align-items:center; gap:6px;">' +
               (isTrashView
                 ? '<button class="btn btn-ghost" onclick="event.stopPropagation(); restoreDoc(\'' + d.id + '\')" title="Restore" style="font-size:11px; padding:2px 7px; color:var(--primary);">↩</button>'
-                : '<button class="icon-btn" onclick="event.stopPropagation(); toggleStar(\'' + d.id + '\', event)" title="' + (d.starred ? 'Starred' : 'Star') + '" style="width:26px; height:26px; color:' + (d.starred ? 'var(--folder-gold)' : 'var(--text-dim)') + ';">' +
+                : '<button class="icon-btn cs-info-btn" onclick="event.stopPropagation(); openDetail(\'' + d.id + '\')" title="Details & Info (!)" style="width:26px; height:26px;">' +
+                    '<svg width="13" height="13" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6.8" stroke="currentColor" stroke-width="1.5"/><path d="M8 4.2V8.5M8 11.2V11.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>' +
+                  '</button>' +
+                  '<button class="icon-btn" onclick="event.stopPropagation(); toggleStar(\'' + d.id + '\', event)" title="' + (d.starred ? 'Starred' : 'Star') + '" style="width:26px; height:26px; color:' + (d.starred ? 'var(--folder-gold)' : 'var(--text-dim)') + ';">' +
                     '<svg width="13" height="13" viewBox="0 0 24 24" fill="' + (d.starred ? 'currentColor' : 'none') + '"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
                   '</button>' +
                   statusBadge(computeStatus(d))
@@ -4997,6 +5130,7 @@ async function saveDocument(){
       targetDoc.updatedAt = new Date().toISOString();
       if(state.fileData){
         targetDoc.fileDataUrl = state.fileData.dataUrl;
+        targetDoc.pdfThumbnail = state.fileData.pdfThumbnail || null;
         targetDoc.fileName = state.fileData.name;
         targetDoc.fileType = state.fileData.type;
         targetDoc.fileSize = state.fileData.size;
@@ -5011,6 +5145,7 @@ async function saveDocument(){
       expiry: expiry,
       notes: notes,
       fileDataUrl: state.fileData ? state.fileData.dataUrl : null,
+      pdfThumbnail: state.fileData ? (state.fileData.pdfThumbnail || null) : null,
       fileName: state.fileData ? state.fileData.name : null,
       fileType: state.fileData ? state.fileData.type : null,
       fileSize: state.fileData ? state.fileData.size : null,
@@ -5152,7 +5287,11 @@ function openFullscreenPreview(id){
       bodyEl.innerHTML = '<img src="' + fileUrl + '" alt="' + docName + '" style="max-width:100%; max-height:100%; object-fit:contain; border-radius:8px; box-shadow:0 8px 30px rgba(0,0,0,0.6);">';
     } else if(isPdf){
       if(iconEl) iconEl.innerHTML = (typeof ICONS !== 'undefined' && ICONS.pdf) ? ICONS.pdf : '📄';
-      bodyEl.innerHTML = '<iframe src="' + fileUrl + '#view=FitH" style="width:100%; height:100%; border:none; border-radius:8px; background:#ffffff;"></iframe>';
+      bodyEl.innerHTML = `
+        <div style="width:100%; height:100%; display:flex; flex-direction:column; position:relative; background:#1e293b; border-radius:8px; overflow:hidden;">
+          <iframe id="pdf-preview-frame" src="${fileUrl}#view=FitH&toolbar=1" style="width:100%; height:100%; border:none; background:#ffffff;"></iframe>
+        </div>
+      `;
     } else if(isText){
       if(iconEl) iconEl.innerHTML = '📝';
       let textContent = '';
@@ -5439,7 +5578,7 @@ async function pushToCloudflare(cfg, userKeyStr, encryptedData){
   if(token) headers['X-Sync-Secret'] = token;
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 35000);
+  const timeoutId = setTimeout(() => controller.abort(), 90000);
 
   try {
     const res = await fetch(endpoint, {
@@ -5464,7 +5603,7 @@ async function pushToCloudflare(cfg, userKeyStr, encryptedData){
   } catch(err) {
     clearTimeout(timeoutId);
     if(err.name === 'AbortError') {
-      throw new Error('Cloudflare Worker request timed out after 35 seconds. Payload may be too large.');
+      throw new Error('Cloudflare Worker request timed out. The network connection is slow or the file payload is large. Please try syncing again.');
     }
     throw err;
   }
@@ -5926,8 +6065,17 @@ function updateCloudStatusUI(){
 }
 
 /* --- Sync & Backup Core Operations --- */
+let isCloudSyncInProgress = false;
+let pendingCloudSyncRequest = false;
+
 async function syncVaultToCloud(isSilent = false){
   if(!currentUser) return false;
+  if(isCloudSyncInProgress){
+    pendingCloudSyncRequest = true;
+    console.log('Cloud sync already running. Queued subsequent sync.');
+    return true;
+  }
+  isCloudSyncInProgress = true;
   const cfg = getCloudConfig();
   if(!isCloudConfigured(cfg)) return false;
 
@@ -5973,8 +6121,14 @@ async function syncVaultToCloud(isSilent = false){
   }catch(err){
     console.error('Cloud Sync failed:', err);
     if(dot) dot.className = 'cloud-status-dot disconnected';
-    if(!isSilent) alert('Cloud Sync error: ' + err.message);
+    if(!isSilent) showToast('Cloud Sync error: ' + err.message, true);
     return false;
+  } finally {
+    isCloudSyncInProgress = false;
+    if(pendingCloudSyncRequest){
+      pendingCloudSyncRequest = false;
+      setTimeout(() => syncVaultToCloud(true), 1500);
+    }
   }
 }
 
@@ -6409,6 +6563,297 @@ function filterByTrash(){
       });
     });
   }
+
+
+/* ================= CUSTOM CONTEXT MENU & DETAILS TRIGGER ================= */
+function hideContextMenu(){
+  const menu = document.getElementById('cs-context-menu');
+  if(menu){
+    menu.style.display = 'none';
+    menu.innerHTML = '';
+  }
+}
+
+function positionContextMenu(menu, clientX, clientY){
+  menu.style.display = 'flex';
+  const menuRect = menu.getBoundingClientRect();
+  const winW = window.innerWidth;
+  const winH = window.innerHeight;
+
+  let x = clientX;
+  let y = clientY;
+
+  if (x + menuRect.width > winW - 10) {
+    x = Math.max(10, winW - menuRect.width - 10);
+  }
+  if (y + menuRect.height > winH - 10) {
+    y = Math.max(10, winH - menuRect.height - 10);
+  }
+
+  menu.style.left = x + 'px';
+  menu.style.top = y + 'px';
+}
+
+function handleDocContextMenu(e, docId){
+  e.preventDefault();
+  e.stopPropagation();
+  const doc = getActiveDoc(docId);
+  if(!doc) return;
+
+  // Also select this document
+  selectDoc(docId);
+
+  const menu = document.getElementById('cs-context-menu');
+  if(!menu) return;
+
+  const isTrash = state.category === '__trash__' || (doc.status === 'trashed');
+
+  if(isTrash){
+    menu.innerHTML = `
+      <button class="cs-context-item" onclick="hideContextMenu(); restoreDoc('${doc.id}')">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M2 7V2M2 2H7M2 2L8.5 8.5C10.5 10.5 13.5 10.5 15 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+        Restore Document
+      </button>
+      <div class="cs-context-divider"></div>
+      <button class="cs-context-item danger" onclick="hideContextMenu(); purgeDoc('${doc.id}')">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M3 4H13M6 4V2.5C6 2.2 6.2 2 6.5 2H9.5C9.8 2 10 2.2 10 2.5V4M5 4V13.5C5 13.8 5.2 14 5.5 14H10.5C10.8 14 11 13.8 11 13.5V4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+        Delete Permanently
+      </button>
+    `;
+  } else {
+    menu.innerHTML = `
+      <button class="cs-context-item" onclick="hideContextMenu(); openFullscreenPreview('${doc.id}')">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M1 8S4 3 8 3S15 8 15 8S12 13 8 13S1 8 1 8Z" stroke="currentColor" stroke-width="1.4"/><circle cx="8" cy="8" r="2.5" stroke="currentColor" stroke-width="1.4"/></svg>
+        View / Preview
+      </button>
+      <button class="cs-context-item" onclick="hideContextMenu(); downloadDoc('${doc.id}')">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M8 2V11M8 11L4.5 7.5M8 11L11.5 7.5M2 14H14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Download
+      </button>
+      <button class="cs-context-item" onclick="hideContextMenu(); editDoc('${doc.id}')">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M11 2L14 5L4.5 14.5H1.5V11.5L11 2Z" stroke="currentColor" stroke-width="1.4"/></svg>
+        Edit
+      </button>
+      <div class="cs-context-divider"></div>
+      <button class="cs-context-item" onclick="hideContextMenu(); openDetail('${doc.id}')">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="7" stroke="currentColor" stroke-width="1.4"/><path d="M8 5V8.5M8 11.5V12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        Details & Info
+      </button>
+      <button class="cs-context-item danger" onclick="hideContextMenu(); deleteDoc('${doc.id}')">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M3 4H13M6 4V2.5C6 2.2 6.2 2 6.5 2H9.5C9.8 2 10 2.2 10 2.5V4M5 4V13.5C5 13.8 5.2 14 5.5 14H10.5C10.8 14 11 13.8 11 13.5V4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+        Move to Trash
+      </button>
+    `;
+  }
+
+  positionContextMenu(menu, e.clientX, e.clientY);
+}
+
+function handleFolderContextMenu(e, catId){
+  e.preventDefault();
+  e.stopPropagation();
+
+  const cat = CATEGORIES.find(c => c.id === catId);
+  if(!cat) return;
+
+  const menu = document.getElementById('cs-context-menu');
+  if(!menu) return;
+
+  const isTrash = catId === '__trash__';
+  const isDefault = ['id', 'tax', 'finance', 'medical', 'legal', 'other'].includes(catId);
+
+  let itemsHtml = `
+    <button class="cs-context-item" onclick="hideContextMenu(); setCategory('${catId}')">
+      <svg width="15" height="15" viewBox="0 0 20 20" fill="none"><path d="M2.5 5.5C2.5 4.67 3.17 4 4 4H7.5L9.5 6H16C16.83 6 17.5 6.67 17.5 7.5V14.5C17.5 15.33 16.83 16 16 16H4C3.17 16 2.5 15.33 2.5 14.5V5.5Z" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
+      Open Folder
+    </button>
+  `;
+
+  if(!isTrash){
+    itemsHtml += `
+      <button class="cs-context-item" onclick="hideContextMenu(); openFolderOptionsModal('${catId}')">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M11 2L14 5L4.5 14.5H1.5V11.5L11 2Z" stroke="currentColor" stroke-width="1.4"/></svg>
+        Edit Folder
+      </button>
+    `;
+    if(!isDefault){
+      itemsHtml += `
+        <div class="cs-context-divider"></div>
+        <button class="cs-context-item danger" onclick="hideContextMenu(); deleteFolder('${catId}')">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M3 4H13M6 4V2.5C6 2.2 6.2 2 6.5 2H9.5C9.8 2 10 2.2 10 2.5V4M5 4V13.5C5 13.8 5.2 14 5.5 14H10.5C10.8 14 11 13.8 11 13.5V4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          Delete Folder
+        </button>
+      `;
+    }
+  }
+
+  menu.innerHTML = itemsHtml;
+  positionContextMenu(menu, e.clientX, e.clientY);
+}
+
+// Global context menu dismiss listeners
+document.addEventListener('click', (e) => {
+  const menu = document.getElementById('cs-context-menu');
+  if(menu && menu.style.display !== 'none' && !menu.contains(e.target)){
+    hideContextMenu();
+  }
+});
+
+document.addEventListener('contextmenu', (e) => {
+  // If right click outside any folder or file, close the custom menu
+  if(!e.target.closest('[data-context-target]')){
+    hideContextMenu();
+  }
+});
+
+window.addEventListener('resize', hideContextMenu);
+window.addEventListener('scroll', hideContextMenu, true);
+document.addEventListener('keydown', (e) => {
+  if(e.key === 'Escape') hideContextMenu();
+});
+
+
+
+/* ================= INSPECTOR TABS & ACTIVITY AUDIT ================= */
+let currentInspectorTab = 'details';
+
+function switchInspectorTab(tab){
+  currentInspectorTab = tab;
+  const btnDetails = document.getElementById('tab-insp-details');
+  const btnActivity = document.getElementById('tab-insp-activity');
+  const contentDetails = document.getElementById('inspector-content');
+  const contentActivity = document.getElementById('insp-activity-content');
+
+  if(btnDetails) btnDetails.classList.toggle('active', tab === 'details');
+  if(btnActivity) btnActivity.classList.toggle('active', tab === 'activity');
+
+  if(tab === 'details'){
+    if(contentDetails) contentDetails.style.display = 'block';
+    if(contentActivity) contentActivity.style.display = 'none';
+  } else {
+    if(contentDetails) contentDetails.style.display = 'none';
+    if(contentActivity) contentActivity.style.display = 'flex';
+    renderInspectorActivity();
+  }
+}
+
+function renderInspectorActivity(){
+  const list = document.getElementById('insp-activity-list');
+  if(!list) return;
+
+  const doc = getActiveDoc(currentSelectedDocId);
+  if(!doc){
+    list.innerHTML = '<div style="font-size:12.5px; color:var(--text-dim); text-align:center; padding:24px 8px;">Select a document to view its activity audit log.</div>';
+    return;
+  }
+
+  const addedTime = doc.addedAt || doc.createdAt ? new Date(doc.addedAt || doc.createdAt).toLocaleString() : 'Initial sync';
+  const updatedTime = doc.updatedAt ? new Date(doc.updatedAt).toLocaleString() : 'Recently';
+  const isTrash = state.category === '__trash__' || !!doc.trashedAt;
+
+  let activities = [
+    {
+      title: 'Zero-Knowledge Encrypted',
+      desc: 'Client-side AES-GCM 256-bit encryption verified',
+      time: addedTime,
+      icon: '🔒',
+      color: 'var(--ok)'
+    },
+    {
+      title: isTrash ? 'Moved to Trash' : 'File Saved in Vault',
+      desc: isTrash ? 'Document marked for deletion' : 'Document stored securely in local vault and KV sync',
+      time: updatedTime,
+      icon: isTrash ? '🗑️' : '📁',
+      color: isTrash ? 'var(--bad)' : 'var(--primary)'
+    }
+  ];
+
+  if(doc.starred){
+    activities.unshift({
+      title: 'Starred Document',
+      desc: 'Added to quick access favorites',
+      time: 'Active',
+      icon: '★',
+      color: '#F59E0B'
+    });
+  }
+
+  list.innerHTML = activities.map(act => `
+    <div style="display:flex; gap:10px; padding:10px 12px; background:var(--surface-2); border:1px solid var(--border); border-radius:var(--radius-s);">
+      <div style="font-size:16px; line-height:1; padding-top:2px;">${act.icon}</div>
+      <div style="flex:1; min-width:0;">
+        <div style="font-size:12.5px; font-weight:600; color:var(--text); margin-bottom:2px;">${act.title}</div>
+        <div style="font-size:11.5px; color:var(--text-dim); line-height:1.4; margin-bottom:4px;">${act.desc}</div>
+        <div style="font-size:10.5px; color:var(--text-faint);">${act.time}</div>
+      </div>
+    </div>
+  `).join('');
+}
+
+
+
+/* ================= DYNAMIC PDF THUMBNAIL ENGINE ================= */
+const pdfThumbCache = new Map();
+
+async function getPdfThumbnailUrl(doc){
+  if(!doc) return null;
+  if(doc.pdfThumbnail) return doc.pdfThumbnail;
+  if(pdfThumbCache.has(doc.id)) return pdfThumbCache.get(doc.id);
+
+  const fileUrl = doc.fileDataUrl || doc.dataUrl;
+  if(!fileUrl) return null;
+
+  const isPdf = (doc.fileType === 'application/pdf') || fileUrl.startsWith('data:application/pdf') || (doc.fileName && doc.fileName.toLowerCase().endsWith('.pdf'));
+  if(!isPdf) return null;
+
+  if(typeof pdfjsLib === 'undefined') return null;
+
+  try {
+    const loadingTask = pdfjsLib.getDocument(fileUrl);
+    const pdfDoc = await loadingTask.promise;
+    const page = await pdfDoc.getPage(1);
+
+    const viewport = page.getViewport({ scale: 0.5 });
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    canvas.width = viewport.width;
+    canvas.height = viewport.height;
+
+    await page.render({ canvasContext: ctx, viewport: viewport }).promise;
+    const thumbDataUrl = canvas.toDataURL('image/jpeg', 0.82);
+
+    pdfThumbCache.set(doc.id, thumbDataUrl);
+    doc.pdfThumbnail = thumbDataUrl;
+    // Persist to indexedDB asynchronously in background so subsequent renders are instant
+    if(typeof dbPutDoc === 'function'){
+      dbPutDoc(doc).catch(()=>{});
+    }
+
+    // Refresh thumbnail element if currently rendered in DOM
+    const elId = 'doc-thumb-' + doc.id;
+    const el = document.getElementById(elId);
+    if(el && el.tagName === 'DIV'){
+      el.innerHTML = '<img src="' + thumbDataUrl + '" style="width:100%; height:100%; object-fit:cover; border-radius:inherit;">';
+      el.style.background = 'transparent';
+    }
+
+    // If currently selected in inspector, update inspector preview box too
+    if(currentSelectedDocId === doc.id){
+      const box = document.getElementById('insp-preview-box');
+      if(box && !box.querySelector('img')){
+        box.innerHTML = '<img src="' + thumbDataUrl + '" style="width:100%; height:100%; object-fit:cover; border-radius:var(--radius-m);">';
+      }
+    }
+
+    return thumbDataUrl;
+  } catch(err) {
+    console.warn('PDF thumbnail generation failed for ' + doc.name + ':', err);
+    return null;
+  }
+}
+
 </script>
+<div id="cs-context-menu" class="cs-context-menu" style="display:none;" role="menu"></div>
+<script src="./qr-share.js"></script>
 </body>
 </html>

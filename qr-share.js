@@ -1,0 +1,557 @@
+/* Safira QR Share Receiver Module — Phase 1, 2 & 3 */
+(function () {
+  const LS_QR_SERVER = 'safira_qr_server_url_v1';
+
+  let sessionId = null;
+  let ws = null;
+  let pc = null;
+  let iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
+  let incomingFiles = new Map(); // fileId -> { meta, chunks, receivedBytes, blob, blobUrl, row }
+  let activeFileId = null;
+  let wakeLock = null;
+  let isTransferring = false;
+
+  function getDefaultServerUrl() {
+    const saved = localStorage.getItem(LS_QR_SERVER);
+    if (saved) return saved.replace(/\/+$/, '');
+    if (window.location.protocol.startsWith('http') && window.location.port === '3001') {
+      return window.location.origin;
+    }
+    return 'http://localhost:3001';
+  }
+
+  function generateSessionId(len = 14) {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+    const bytes = new Uint8Array(len);
+    crypto.getRandomValues(bytes);
+    let out = '';
+    for (let i = 0; i < len; i++) {
+      out += chars[bytes[i] % chars.length];
+    }
+    return out;
+  }
+
+  function detectDeviceName() {
+    const ua = navigator.userAgent || '';
+    if (/iPhone/i.test(ua)) return 'Safira iPhone';
+    if (/iPad/i.test(ua)) return 'Safira iPad';
+    if (/Android/i.test(ua)) return 'Safira Android';
+    if (/Windows/i.test(ua)) return 'Safira Desktop (Windows)';
+    if (/Mac/i.test(ua)) return 'Safira Desktop (Mac)';
+    return 'Safira Browser';
+  }
+
+  function formatBytes(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+    return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+  }
+
+  async function acquireWakeLock() {
+    const w = document.getElementById('qr-wake-warn');
+    if (w) w.classList.add('show');
+    if ('wakeLock' in navigator) {
+      try {
+        wakeLock = await navigator.wakeLock.request('screen');
+      } catch {}
+    }
+  }
+
+  async function releaseWakeLock() {
+    const w = document.getElementById('qr-wake-warn');
+    if (w) w.classList.remove('show');
+    if (wakeLock) {
+      try { await wakeLock.release(); } catch {}
+      wakeLock = null;
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && isTransferring) {
+      acquireWakeLock();
+    }
+  });
+
+  function ensureModalMounted() {
+    if (document.getElementById('qr-share-overlay')) return;
+    const html = `
+      <div class="overlay" id="qr-share-overlay" onclick="if(event.target===this) window.closeQrShareModal()">
+        <div class="modal qr-modal">
+          <div class="modal-head">
+            <div>
+              <h2>Receive files via QR</h2>
+              <div style="font-size:12px; color:var(--text-dim); margin-top:2px;">Scan with any phone camera — no app install needed</div>
+            </div>
+            <button class="icon-btn" onclick="window.closeQrShareModal()" aria-label="Close">✕</button>
+          </div>
+          <div class="modal-body">
+            <div class="qr-server-row">
+              <input type="text" id="qr-server-url" placeholder="Signaling server URL (e.g. https://xxxx.ngrok-free.app)" />
+              <button class="btn btn-ghost" style="min-height:48px;" onclick="window.applyQrServerUrl()">Connect</button>
+            </div>
+
+            <div class="qr-status-bar">
+              <div class="qr-status-left">
+                <span class="qr-dot" id="qr-status-dot"></span>
+                <span id="qr-status-text">Initializing session...</span>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span class="qr-relay-badge" id="qr-relay-badge">Relay mode</span>
+                <button class="btn btn-ghost" style="min-height:38px; padding:6px 10px; font-size:12px;" onclick="window.refreshQrSession()">Refresh QR</button>
+              </div>
+            </div>
+
+            <div class="qr-wake-warn" id="qr-wake-warn">
+              Transfer in progress — do not lock your screen or leave this tab.
+            </div>
+
+            <div class="qr-accept-banner" id="qr-accept-banner">
+              <div style="font-size:14px; font-weight:700;" id="qr-accept-prompt">Accept files from Unknown Device?</div>
+              <div class="qr-accept-actions">
+                <button class="btn btn-primary" onclick="window.acceptQrSender()">Accept</button>
+                <button class="btn btn-danger-text" onclick="window.declineQrSender()">Decline</button>
+              </div>
+            </div>
+
+            <div class="qr-box-wrap" id="qr-box-wrap">
+              <div class="qr-svg-frame" id="qr-svg-frame">
+                <span style="color:#64748B; font-size:12px;">Loading QR...</span>
+              </div>
+              <div class="qr-link-row">
+                <div class="qr-link-text" id="qr-share-url">—</div>
+                <button class="btn btn-ghost qr-btn-lg" onclick="window.copyQrShareUrl()">Copy</button>
+              </div>
+            </div>
+
+            <div id="qr-files-section" style="display:none;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px;">
+                <strong style="font-size:13px;">Incoming Files</strong>
+                <button class="btn btn-primary" id="qr-save-all-btn" style="display:none; min-height:40px; padding:6px 12px; font-size:12.5px;" onclick="window.saveAllQrFiles()">Save all</button>
+              </div>
+              <div class="qr-files-list" id="qr-files-list"></div>
+            </div>
+          </div>
+          <div class="modal-foot">
+            <button class="btn btn-ghost qr-btn-lg" onclick="window.closeQrShareModal()">Close</button>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.insertAdjacentHTML('beforeend', html);
+    document.getElementById('qr-server-url').value = getDefaultServerUrl();
+  }
+
+  function setStatus(text, tone) {
+    const txt = document.getElementById('qr-status-text');
+    const dot = document.getElementById('qr-status-dot');
+    if (txt) txt.textContent = text;
+    if (dot) dot.className = 'qr-dot' + (tone ? ' ' + tone : '');
+  }
+
+  function setRelayBadge(show) {
+    const b = document.getElementById('qr-relay-badge');
+    if (b) b.classList.toggle('show', Boolean(show));
+  }
+
+  function cleanupConnections() {
+    isTransferring = false;
+    releaseWakeLock();
+    if (pc) {
+      try { pc.close(); } catch {}
+      pc = null;
+    }
+    if (ws) {
+      try { ws.close(); } catch {}
+      ws = null;
+    }
+  }
+
+  async function startSession() {
+    cleanupConnections();
+    setRelayBadge(false);
+    const banner = document.getElementById('qr-accept-banner');
+    if (banner) banner.classList.remove('show');
+
+    if (typeof WebSocket === 'undefined') {
+      setStatus('Unsupported browser', 'bad');
+      return;
+    }
+
+    const baseUrl = getDefaultServerUrl();
+    sessionId = generateSessionId(14);
+
+    let publicBase = baseUrl;
+    try {
+      const cfgRes = await fetch(`${baseUrl}/api/qr-config`);
+      if (cfgRes.ok) {
+        const cfg = await cfgRes.json();
+        if (cfg.publicUrl) publicBase = cfg.publicUrl.replace(/\/+$/, '');
+        if (Array.isArray(cfg.iceServers)) iceServers = cfg.iceServers;
+      }
+    } catch {}
+
+    const shareUrl = `${publicBase}/s/${sessionId}`;
+    const urlEl = document.getElementById('qr-share-url');
+    if (urlEl) urlEl.textContent = shareUrl;
+
+    const frame = document.getElementById('qr-svg-frame');
+    if (frame) {
+      frame.innerHTML = `<img src="${baseUrl}/api/qr?text=${encodeURIComponent(shareUrl)}" alt="QR Code" onerror="this.parentElement.innerHTML='<span style=\\'color:#EF4444;font-size:12px;text-align:center\\'>Start server on ${baseUrl} to render QR</span>'" />`;
+    }
+
+    const wsUrl = baseUrl.replace(/^http/i, 'ws') + '/ws';
+    setStatus('Connecting to signaling...', '');
+
+    try {
+      ws = new WebSocket(wsUrl);
+    } catch {
+      setStatus('Invalid server URL', 'bad');
+      return;
+    }
+
+    ws.onopen = () => {
+      ws.send(JSON.stringify({
+        type: 'create-session',
+        sessionId,
+        deviceName: detectDeviceName(),
+      }));
+    };
+
+    ws.onmessage = async (event) => {
+      const msg = JSON.parse(event.data);
+
+      if (msg.type === 'session-created') {
+        setStatus('Waiting for sender to scan QR...', '');
+        return;
+      }
+
+      if (msg.type === 'sender-joined') {
+        setStatus(`Sender ready: ${msg.deviceName}`, '');
+        const prompt = document.getElementById('qr-accept-prompt');
+        if (prompt) prompt.textContent = `Accept files from ${msg.deviceName}?`;
+        const b = document.getElementById('qr-accept-banner');
+        if (b) b.classList.add('show');
+        return;
+      }
+
+      if (msg.type === 'relay-mode') {
+        setRelayBadge(true);
+        setStatus('Connected (Relay mode)', 'ok');
+        return;
+      }
+
+      if (msg.type === 'relay-file-ready') {
+        await receiveRelayFile(baseUrl, msg);
+        return;
+      }
+
+      if (msg.type === 'session-expired') {
+        setStatus('Session expired — tap Refresh QR', 'bad');
+        isTransferring = false;
+        releaseWakeLock();
+        return;
+      }
+
+      if (msg.type === 'offer') {
+        await handleOffer(msg.offer);
+        return;
+      }
+
+      if (msg.type === 'ice-candidate' && pc && msg.candidate) {
+        try { await pc.addIceCandidate(new RTCIceCandidate(msg.candidate)); } catch {}
+        return;
+      }
+
+      if (msg.type === 'sender-left') {
+        setStatus('Sender disconnected. Ready for next scan.', '');
+        isTransferring = false;
+        releaseWakeLock();
+        const b = document.getElementById('qr-accept-banner');
+        if (b) b.classList.remove('show');
+      }
+    };
+
+    ws.onerror = () => {
+      setStatus('Connection lost / server unreachable', 'bad');
+    };
+  }
+
+  async function receiveRelayFile(baseUrl, msg) {
+    setRelayBadge(true);
+    isTransferring = true;
+    await acquireWakeLock();
+
+    const meta = {
+      fileId: msg.fileId,
+      name: msg.name,
+      mimeType: msg.mimeType || 'application/octet-stream',
+      size: Number(msg.size || 0),
+    };
+    startIncomingFile(meta);
+    const entry = incomingFiles.get(meta.fileId);
+
+    try {
+      const res = await fetch(`${baseUrl}${msg.downloadUrl}`);
+      if (!res.ok) throw new Error('Relay download failed');
+      const blob = await res.blob();
+      finalizeFileEntry(entry, blob);
+    } catch {
+      const sub = entry.row.querySelector('.qr-file-sub');
+      if (sub) sub.textContent = 'Relay download failed';
+      setStatus('Connection lost', 'bad');
+    } finally {
+      isTransferring = false;
+      await releaseWakeLock();
+    }
+  }
+
+  async function handleOffer(offer) {
+    if (pc) { try { pc.close(); } catch {} }
+    pc = new RTCPeerConnection({ iceServers });
+
+    pc.onicecandidate = (e) => {
+      if (e.candidate && ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'ice-candidate', candidate: e.candidate }));
+      }
+    };
+
+    pc.oniceconnectionstatechange = () => {
+      if (pc && pc.iceConnectionState === 'failed') {
+        setStatus('P2P failed — waiting for Relay mode...', '');
+      }
+    };
+
+    pc.ondatachannel = (event) => {
+      const dc = event.channel;
+      dc.binaryType = 'arraybuffer';
+
+      dc.onopen = () => {
+        setStatus('Connected (Direct P2P)', 'ok');
+      };
+
+      dc.onmessage = (msgEvent) => {
+        if (typeof msgEvent.data === 'string') {
+          const ctrl = JSON.parse(msgEvent.data);
+          if (ctrl.type === 'file-meta') {
+            isTransferring = true;
+            acquireWakeLock();
+            startIncomingFile(ctrl);
+          } else if (ctrl.type === 'file-end') {
+            finishIncomingFile(ctrl.fileId);
+          }
+        } else {
+          appendFileChunk(msgEvent.data);
+        }
+      };
+
+      dc.onclose = () => {
+        if (isTransferring) {
+          setStatus('Connection lost', 'bad');
+          isTransferring = false;
+          releaseWakeLock();
+        }
+      };
+    };
+
+    await pc.setRemoteDescription(new RTCSessionDescription(offer));
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    ws.send(JSON.stringify({ type: 'answer', answer }));
+  }
+
+  function startIncomingFile(meta) {
+    activeFileId = meta.fileId;
+    const section = document.getElementById('qr-files-section');
+    const list = document.getElementById('qr-files-list');
+    if (section) section.style.display = 'block';
+
+    const row = document.createElement('div');
+    row.className = 'qr-file-row';
+    row.innerHTML = `
+      <div class="qr-file-thumb">FILE</div>
+      <div class="qr-file-info">
+        <div class="qr-file-name"></div>
+        <div class="qr-file-sub">Receiving... 0%</div>
+        <div class="qr-mini-bar"><div class="qr-mini-fill"></div></div>
+      </div>
+      <div class="qr-file-actions"></div>
+    `;
+    row.querySelector('.qr-file-name').textContent = meta.name;
+    if (list) list.prepend(row);
+
+    incomingFiles.set(meta.fileId, {
+      meta,
+      chunks: [],
+      receivedBytes: 0,
+      row,
+      blob: null,
+      blobUrl: null,
+    });
+    setStatus('Receiving files...', '');
+  }
+
+  function appendFileChunk(arrayBuffer) {
+    if (!activeFileId) return;
+    const entry = incomingFiles.get(activeFileId);
+    if (!entry) return;
+    entry.chunks.push(arrayBuffer);
+    entry.receivedBytes += arrayBuffer.byteLength;
+
+    const pct = entry.meta.size > 0
+      ? Math.min(100, Math.round((entry.receivedBytes / entry.meta.size) * 100))
+      : 100;
+    const fill = entry.row.querySelector('.qr-mini-fill');
+    const sub = entry.row.querySelector('.qr-file-sub');
+    if (fill) fill.style.width = pct + '%';
+    if (sub) sub.textContent = `${formatBytes(entry.receivedBytes)} / ${formatBytes(entry.meta.size)} (${pct}%)`;
+  }
+
+  function finishIncomingFile(fileId) {
+    const entry = incomingFiles.get(fileId);
+    if (!entry) return;
+
+    const blob = new Blob(entry.chunks, { type: entry.meta.mimeType || 'application/octet-stream' });
+    entry.chunks = [];
+    finalizeFileEntry(entry, blob);
+    activeFileId = null;
+    isTransferring = false;
+    releaseWakeLock();
+  }
+
+  function triggerDownload(entry) {
+    const a = document.createElement('a');
+    a.href = entry.blobUrl;
+    a.download = entry.meta.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  async function saveEntry(entry) {
+    const fileObj = new File([entry.blob], entry.meta.name, {
+      type: entry.meta.mimeType || 'application/octet-stream',
+    });
+    const isMobile = /iPhone|iPad|Android/i.test(navigator.userAgent || '');
+    if (isMobile && navigator.share && navigator.canShare && navigator.canShare({ files: [fileObj] })) {
+      try {
+        await navigator.share({ files: [fileObj], title: entry.meta.name });
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+    triggerDownload(entry);
+  }
+
+  function finalizeFileEntry(entry, blob) {
+    entry.blob = blob;
+    entry.blobUrl = URL.createObjectURL(blob);
+
+    const fill = entry.row.querySelector('.qr-mini-fill');
+    if (fill) fill.style.width = '100%';
+
+    const thumb = entry.row.querySelector('.qr-file-thumb');
+    if (thumb && entry.meta.mimeType && entry.meta.mimeType.startsWith('image/')) {
+      thumb.innerHTML = `<img src="${entry.blobUrl}" alt="preview" />`;
+    }
+
+    const sub = entry.row.querySelector('.qr-file-sub');
+    if (sub) sub.textContent = `${formatBytes(entry.meta.size)} · Ready`;
+
+    const actions = entry.row.querySelector('.qr-file-actions');
+    if (actions) {
+      const saveBtn = document.createElement('button');
+      saveBtn.className = 'btn btn-primary';
+      saveBtn.style.cssText = 'padding:8px 14px; font-size:12.5px; min-height:48px;';
+      saveBtn.textContent = 'Save';
+      saveBtn.onclick = () => saveEntry(entry);
+      actions.appendChild(saveBtn);
+    }
+
+    const saveAllBtn = document.getElementById('qr-save-all-btn');
+    const readyCount = Array.from(incomingFiles.values()).filter((e) => e.blobUrl).length;
+    if (saveAllBtn && readyCount >= 1) {
+      saveAllBtn.style.display = 'inline-flex';
+    }
+
+    setStatus('Done — Transfer complete!', 'ok');
+  }
+
+  window.saveAllQrFiles = async function () {
+    const ready = Array.from(incomingFiles.values()).filter((e) => e.blob);
+    if (ready.length === 0) return;
+
+    const isMobile = /iPhone|iPad|Android/i.test(navigator.userAgent || '');
+    const fileObjs = ready.map(
+      (e) => new File([e.blob], e.meta.name, { type: e.meta.mimeType || 'application/octet-stream' })
+    );
+    if (isMobile && navigator.share && navigator.canShare && navigator.canShare({ files: fileObjs })) {
+      try {
+        await navigator.share({ files: fileObjs, title: 'Safira Shared Files' });
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+
+    for (const entry of ready) {
+      triggerDownload(entry);
+    }
+  };
+
+  window.openQrShareModal = function () {
+    ensureModalMounted();
+    document.getElementById('qr-share-overlay').classList.add('show');
+    if (typeof setBodyModalLock === 'function') setBodyModalLock(true);
+    startSession();
+  };
+
+  window.closeQrShareModal = function () {
+    const ov = document.getElementById('qr-share-overlay');
+    if (ov) ov.classList.remove('show');
+    if (typeof setBodyModalLock === 'function') setBodyModalLock(false);
+    cleanupConnections();
+  };
+
+  window.refreshQrSession = function () {
+    startSession();
+  };
+
+  window.applyQrServerUrl = function () {
+    const input = document.getElementById('qr-server-url');
+    if (!input) return;
+    const val = input.value.trim().replace(/\/+$/, '');
+    if (val) {
+      localStorage.setItem(LS_QR_SERVER, val);
+      startSession();
+    }
+  };
+
+  window.acceptQrSender = function () {
+    const b = document.getElementById('qr-accept-banner');
+    if (b) b.classList.remove('show');
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'accept-sender', sessionId }));
+      setStatus('Connecting (Direct P2P)...', '');
+    }
+  };
+
+  window.declineQrSender = function () {
+    const b = document.getElementById('qr-accept-banner');
+    if (b) b.classList.remove('show');
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'decline-sender', sessionId }));
+      setStatus('Declined sender. Waiting for scan...', '');
+    }
+  };
+
+  window.copyQrShareUrl = async function () {
+    const urlEl = document.getElementById('qr-share-url');
+    if (!urlEl) return;
+    try {
+      await navigator.clipboard.writeText(urlEl.textContent);
+      if (typeof showToast === 'function') showToast('Share link copied!');
+    } catch {}
+  };
+})();

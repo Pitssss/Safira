@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Safira — Send Files via QR</title>
+  <style>
+    :root {
+      --bg: #0A0D14;
+      --surface: #101522;
+      --surface-2: #161D2E;
+      --border: rgba(255, 255, 255, 0.08);
+      --text: #F8FAFC;
+      --text-dim: #94A3B8;
+      --primary: #3B82F6;
+      --primary-hover: #60A5FA;
+      --ok: #10B981;
+      --warn: #F59E0B;
+      --bad: #EF4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px 16px;
+      min-height: 100vh;
+      background: radial-gradient(ellipse at 50% 0%, rgba(59,130,246,0.14), transparent 60%), var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .card {
+      width: 100%;
+      max-width: 440px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 24px 20px;
+      box-shadow: 0 20px 48px rgba(0, 0, 0, 0.55);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .brand-dot {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #3B82F6, #4F46E5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 16px;
+    }
+    h1 { font-size: 19px; margin: 0; }
+    .sub { font-size: 13px; color: var(--text-dim); margin: 4px 0 0; }
+    .status-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin: 14px 0;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .relay-badge {
+      display: none;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(245, 158, 11, 0.16);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      color: #FCD34D;
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+    .relay-badge.show { display: inline-flex; align-items: center; gap: 5px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+    .dot.ok { background: var(--ok); }
+    .dot.bad { background: var(--bad); }
+    .wake-warn {
+      display: none;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #FDE68A;
+      font-size: 12.5px;
+      margin-bottom: 12px;
+      line-height: 1.4;
+    }
+    .wake-warn.show { display: block; }
+    .picker-label {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 112px;
+      border: 1.5px dashed rgba(59, 130, 246, 0.45);
+      border-radius: 14px;
+      background: rgba(59, 130, 246, 0.08);
+      padding: 18px;
+      text-align: center;
+      cursor: pointer;
+      margin-bottom: 14px;
+    }
+    .picker-label input { display: none; }
+    .file-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 220px;
+      overflow-y: auto;
+      margin-bottom: 16px;
+    }
+    .file-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .file-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 500;
+    }
+    .file-size { color: var(--text-dim); font-size: 12px; flex-shrink: 0; }
+    .btn {
+      width: 100%;
+      min-height: 48px;
+      border: none;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #3B82F6, #4F46E5);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .progress-wrap { margin-top: 16px; display: none; }
+    .progress-bar {
+      height: 10px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #3B82F6, #10B981);
+      transition: width 0.12s linear;
+    }
+    .progress-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12.5px;
+      color: var(--text-dim);
+      margin-top: 8px;
+    }
+    .error-box {
+      display: none;
+      padding: 12px;
+      border-radius: 10px;
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: #FCA5A5;
+      font-size: 13px;
+      margin-top: 12px;
+      line-height: 1.45;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="brand">
+      <div class="brand-dot">S</div>
+      <div>
+        <h1>Safira Quick Share</h1>
+        <p class="sub" id="device-label">Detecting device...</p>
+      </div>
+    </div>
+
+    <div class="status-row">
+      <div class="status-pill">
+        <span class="dot" id="status-dot"></span>
+        <span id="status-text">Connecting to Safira...</span>
+      </div>
+      <span class="relay-badge" id="relay-badge">Relay mode</span>
+    </div>
+
+    <div class="wake-warn" id="wake-warn">
+      Keep your screen unlocked and stay on this tab until the transfer finishes.
+    </div>
+
+    <div id="send-area" style="display:none;">
+      <label class="picker-label">
+        <strong style="font-size:15px; margin-bottom:4px;">Tap to choose photos, videos, or files</strong>
+        <span style="font-size:12.5px; color:var(--text-dim);">Original quality preserved · Multiple files supported</span>
+        <input type="file" id="file-input" multiple accept="image/*,video/*,*/*" />
+      </label>
+
+      <div class="file-list" id="file-list"></div>
+
+      <button class="btn" id="send-btn" disabled>Send Files</button>
+
+      <div class="progress-wrap" id="progress-wrap">
+        <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+        <div class="progress-meta">
+          <span id="progress-pct">0%</span>
+          <span id="progress-speed">0 MB/s</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="error-box" id="error-box"></div>
+  </div>
+
+  <script>
+    const CHUNK_SIZE = 64 * 1024; // 64KB
+    const MAX_BUFFER = 256 * 1024;
+    const WEBRTC_TIMEOUT_MS = 8000;
+
+    const parts = window.location.pathname.split('/').filter(Boolean);
+    const sessionId = parts[parts.length - 1] || '';
+
+    const statusDot = document.getElementById('status-dot');
+    const statusText = document.getElementById('status-text');
+    const relayBadge = document.getElementById('relay-badge');
+    const wakeWarn = document.getElementById('wake-warn');
+    const sendArea = document.getElementById('send-area');
+    const fileInput = document.getElementById('file-input');
+    const fileListEl = document.getElementById('file-list');
+    const sendBtn = document.getElementById('send-btn');
+    const progressWrap = document.getElementById('progress-wrap');
+    const progressFill = document.getElementById('progress-fill');
+    const progressPct = document.getElementById('progress-pct');
+    const progressSpeed = document.getElementById('progress-speed');
+    const errorBox = document.getElementById('error-box');
+
+    let selectedFiles = [];
+    let ws = null;
+    let pc = null;
+    let dc = null;
+    let relayMode = false;
+    let rtcFallbackTimer = null;
+    let wakeLock = null;
+    let isTransferring = false;
+
+    let iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
+    let maxP2pSize = 2 * 1024 * 1024 * 1024; // 2GB
+    let maxRelaySize = 100 * 1024 * 1024; // 100MB
+
+    function detectDeviceName() {
+      const ua = navigator.userAgent || '';
+      if (/iPhone/i.test(ua)) return 'iPhone Safari';
+      if (/iPad/i.test(ua)) return 'iPad Safari';
+      if (/Android/i.test(ua)) {
+        if (/SamsungBrowser/i.test(ua)) return 'Android Samsung Internet';
+        if (/Firefox/i.test(ua)) return 'Android Firefox';
+        return 'Android Chrome';
+      }
+      if (/Windows/i.test(ua)) {
+        if (/Edg/i.test(ua)) return 'Windows Edge';
+        if (/Firefox/i.test(ua)) return 'Windows Firefox';
+        return 'Windows Chrome';
+      }
+      if (/Mac/i.test(ua)) {
+        if (/Safari/i.test(ua) && !/Chrome/i.test(ua)) return 'Mac Safari';
+        return 'Mac Browser';
+      }
+      return 'Web Browser';
+    }
+
+    const deviceName = detectDeviceName();
+    document.getElementById('device-label').textContent = 'Sending from: ' + deviceName;
+
+    function setStatus(text, tone) {
+      statusText.textContent = text;
+      statusDot.className = 'dot' + (tone ? ' ' + tone : '');
+    }
+
+    function showError(msg) {
+      errorBox.textContent = msg;
+      errorBox.style.display = 'block';
+    }
+
+    function hideError() {
+      errorBox.style.display = 'none';
+    }
+
+    function formatBytes(bytes) {
+      if (bytes < 1024) return bytes + ' B';
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+      if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+      return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+    }
+
+    async function acquireWakeLock() {
+      wakeWarn.classList.add('show');
+      if ('wakeLock' in navigator) {
+        try {
+          wakeLock = await navigator.wakeLock.request('screen');
+        } catch {}
+      }
+    }
+
+    async function releaseWakeLock() {
+      wakeWarn.classList.remove('show');
+      if (wakeLock) {
+        try { await wakeLock.release(); } catch {}
+        wakeLock = null;
+      }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && isTransferring) {
+        acquireWakeLock();
+      }
+    });
+
+    function validateSelectedFiles() {
+      hideError();
+      if (selectedFiles.length === 0) {
+        sendBtn.disabled = true;
+        return;
+      }
+      const limit = relayMode ? maxRelaySize : maxP2pSize;
+      const tooBig = selectedFiles.find((f) => f.size > limit);
+      if (tooBig) {
+        showError(`"${tooBig.name}" (${formatBytes(tooBig.size)}) exceeds the ${relayMode ? 'Relay' : 'P2P'} limit of ${formatBytes(limit)}.`);
+        sendBtn.disabled = true;
+        return;
+      }
+      const ready = relayMode || (dc && dc.readyState === 'open');
+      sendBtn.disabled = !ready;
+    }
+
+    fileInput.addEventListener('change', () => {
+      selectedFiles = Array.from(fileInput.files || []);
+      fileListEl.innerHTML = selectedFiles
+        .map((f) => `<div class="file-item"><span class="file-name">${f.name}</span><span class="file-size">${formatBytes(f.size)}</span></div>`)
+        .join('');
+      validateSelectedFiles();
+    });
+
+    function activateRelayMode(reason) {
+      if (relayMode) return;
+      relayMode = true;
+      if (rtcFallbackTimer) {
+        clearTimeout(rtcFallbackTimer);
+        rtcFallbackTimer = null;
+      }
+      if (pc) {
+        try { pc.close(); } catch {}
+        pc = null;
+        dc = null;
+      }
+      relayBadge.classList.add('show');
+      setStatus('Connected (Relay mode)', 'ok');
+      sendArea.style.display = 'block';
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'relay-mode', reason }));
+      }
+      validateSelectedFiles();
+    }
+
+    async function init() {
+      if (typeof WebSocket === 'undefined') {
+        setStatus('Unsupported browser', 'bad');
+        showError('Your browser does not support WebSockets required for Safira Quick Share.');
+        return;
+      }
+
+      if (window.location.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(window.location.hostname)) {
+        showError('Warning: HTTPS is required on mobile browsers for WebRTC & Wake Lock.');
+      }
+
+      try {
+        const cfgRes = await fetch('/api/qr-config');
+        if (cfgRes.ok) {
+          const cfg = await cfgRes.json();
+          if (Array.isArray(cfg.iceServers)) iceServers = cfg.iceServers;
+          if (cfg.maxP2pSize) maxP2pSize = Number(cfg.maxP2pSize);
+          if (cfg.maxRelaySize) maxRelaySize = Number(cfg.maxRelaySize);
+        }
+      } catch {}
+
+      const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      ws = new WebSocket(`${wsProto}//${window.location.host}/ws`);
+
+      ws.onopen = () => {
+        setStatus('Waiting for receiver to accept...', '');
+        ws.send(JSON.stringify({ type: 'join-session', sessionId, deviceName }));
+      };
+
+      ws.onmessage = async (event) => {
+        const msg = JSON.parse(event.data);
+
+        if (msg.type === 'session-expired') {
+          setStatus('Session expired', 'bad');
+          showError(msg.message || 'Session expired after 15 minutes of inactivity.');
+          sendArea.style.display = 'none';
+          return;
+        }
+
+        if (msg.type === 'error' || msg.type === 'sender-declined' || msg.type === 'session-closed') {
+          setStatus(msg.code === 'SESSION_EXPIRED' ? 'Session expired' : 'Connection lost', 'bad');
+          showError(msg.message || 'Connection closed.');
+          sendArea.style.display = 'none';
+          return;
+        }
+
+        if (msg.type === 'sender-accepted') {
+          if (typeof RTCPeerConnection === 'undefined') {
+            activateRelayMode('WebRTC unsupported');
+            return;
+          }
+          setStatus('Connecting (Direct P2P)...', '');
+          await startWebRTC();
+          return;
+        }
+
+        if (msg.type === 'answer' && pc) {
+          await pc.setRemoteDescription(new RTCSessionDescription(msg.answer));
+          return;
+        }
+
+        if (msg.type === 'ice-candidate' && pc && msg.candidate) {
+          try { await pc.addIceCandidate(new RTCIceCandidate(msg.candidate)); } catch {}
+        }
+      };
+
+      ws.onclose = () => {
+        if (!isTransferring && statusDot.className.indexOf('bad') === -1) {
+          setStatus('Connection lost', 'bad');
+        }
+      };
+
+      ws.onerror = () => {
+        setStatus('Connection lost', 'bad');
+        showError('Could not connect to signaling server.');
+      };
+    }
+
+    async function startWebRTC() {
+      rtcFallbackTimer = setTimeout(() => {
+        if (!dc || dc.readyState !== 'open') {
+          activateRelayMode('WebRTC timed out after 8s');
+        }
+      }, WEBRTC_TIMEOUT_MS);
+
+      try {
+        pc = new RTCPeerConnection({ iceServers });
+        dc = pc.createDataChannel('safira-files', { ordered: true });
+        dc.binaryType = 'arraybuffer';
+        dc.bufferedAmountLowThreshold = MAX_BUFFER;
+
+        dc.onopen = () => {
+          if (rtcFallbackTimer) {
+            clearTimeout(rtcFallbackTimer);
+            rtcFallbackTimer = null;
+          }
+          setStatus('Connected (Direct P2P)', 'ok');
+          sendArea.style.display = 'block';
+          validateSelectedFiles();
+        };
+
+        dc.onclose = () => {
+          if (!relayMode) {
+            setStatus('Connection lost', 'bad');
+            sendBtn.disabled = true;
+          }
+        };
+
+        pc.oniceconnectionstatechange = () => {
+          if (pc && pc.iceConnectionState === 'failed' && !relayMode) {
+            activateRelayMode('ICE failed');
+          }
+        };
+
+        pc.onicecandidate = (e) => {
+          if (e.candidate && ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'ice-candidate', candidate: e.candidate }));
+          }
+        };
+
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        ws.send(JSON.stringify({ type: 'offer', offer }));
+      } catch {
+        activateRelayMode('WebRTC error');
+      }
+    }
+
+    function waitForBufferLow() {
+      return new Promise((resolve) => {
+        if (!dc || dc.bufferedAmount <= MAX_BUFFER) return resolve();
+        const onLow = () => {
+          dc.removeEventListener('bufferedamountlow', onLow);
+          resolve();
+        };
+        dc.addEventListener('bufferedamountlow', onLow);
+      });
+    }
+
+    function uploadFileViaRelay(file, onProgress) {
+      return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', `/api/relay/${encodeURIComponent(sessionId)}/upload`);
+        xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+        xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name));
+        xhr.setRequestHeader('X-File-Type', file.type || 'application/octet-stream');
+        xhr.setRequestHeader('X-File-Size', String(file.size));
+
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable) onProgress(e.loaded);
+        };
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            onProgress(file.size);
+            resolve();
+          } else {
+            let msg = 'Relay upload failed';
+            try { msg = JSON.parse(xhr.responseText).error || msg; } catch {}
+            reject(new Error(msg));
+          }
+        };
+        xhr.onerror = () => reject(new Error('Network error during relay upload.'));
+        xhr.send(file);
+      });
+    }
+
+    sendBtn.addEventListener('click', async () => {
+      if (selectedFiles.length === 0) return;
+      if (!relayMode && (!dc || dc.readyState !== 'open')) return;
+
+      isTransferring = true;
+      sendBtn.disabled = true;
+      progressWrap.style.display = 'block';
+      hideError();
+      setStatus(relayMode ? 'Transferring (Relay mode)...' : 'Transferring...', '');
+      await acquireWakeLock();
+
+      const totalBytes = selectedFiles.reduce((sum, f) => sum + f.size, 0);
+      let completedBytes = 0;
+      const startTime = Date.now();
+
+      function updateProgress(currentTotalSent) {
+        const pct = totalBytes > 0 ? Math.min(100, Math.round((currentTotalSent / totalBytes) * 100)) : 100;
+        const elapsedSec = Math.max(0.1, (Date.now() - startTime) / 1000);
+        const speedBytes = currentTotalSent / elapsedSec;
+        const speedText = speedBytes >= 1024 * 1024
+          ? (speedBytes / (1024 * 1024)).toFixed(2) + ' MB/s'
+          : (speedBytes / 1024).toFixed(0) + ' KB/s';
+        progressFill.style.width = pct + '%';
+        progressPct.textContent = pct + '%';
+        progressSpeed.textContent = speedText;
+      }
+
+      try {
+        for (const file of selectedFiles) {
+          if (relayMode) {
+            await uploadFileViaRelay(file, (loaded) => updateProgress(completedBytes + loaded));
+            completedBytes += file.size;
+          } else {
+            const fileId = 'f_' + Math.random().toString(36).slice(2, 10);
+            dc.send(JSON.stringify({
+              type: 'file-meta',
+              fileId,
+              name: file.name,
+              mimeType: file.type || 'application/octet-stream',
+              size: file.size,
+            }));
+
+            let offset = 0;
+            while (offset < file.size) {
+              const slice = file.slice(offset, offset + CHUNK_SIZE);
+              const buf = await slice.arrayBuffer();
+              if (dc.bufferedAmount > MAX_BUFFER) {
+                await waitForBufferLow();
+              }
+              dc.send(buf);
+              offset += buf.byteLength;
+              updateProgress(completedBytes + offset);
+            }
+            completedBytes += file.size;
+            dc.send(JSON.stringify({ type: 'file-end', fileId }));
+          }
+        }
+
+        setStatus('Done — All files sent!', 'ok');
+        progressFill.style.width = '100%';
+        progressPct.textContent = '100%';
+      } catch (err) {
+        setStatus('Transfer failed', 'bad');
+        showError(err.message || 'Failed to send files.');
+      } finally {
+        isTransferring = false;
+        await releaseWakeLock();
+        validateSelectedFiles();
+      }
+    });
+
+    init();
+  </script>
+</body>
+</html>
