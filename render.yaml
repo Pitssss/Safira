@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: safira-qr-server
+    runtime: node
+    rootDir: server
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MAX_P2P_SIZE
+        value: "2147483648"
+      - key: MAX_RELAY_SIZE
+        value: "104857600"
+      - key: ALLOWED_ORIGINS
+        value: "*"

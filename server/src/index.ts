@@ -141,10 +141,26 @@ app.get('/health', (_req, res) => {
 });
 
 // Client config (ICE servers + size limits)
+function getLanIp(): string | null {
+  const nets = os.networkInterfaces();
+  for (const name of Object.keys(nets)) {
+    for (const net of nets[name] || []) {
+      if (net.family === 'IPv4' && !net.internal) {
+        return net.address;
+      }
+    }
+  }
+  return null;
+}
+
 app.get('/api/qr-config', httpRateLimit(60, 60_000), (req, res) => {
   const proto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
-  const host = req.headers['x-forwarded-host'] || req.get('host');
-  const detectedBase = PUBLIC_URL || `${proto}://${host}`;
+  const host = String(req.headers['x-forwarded-host'] || req.get('host') || '');
+  let detectedBase = PUBLIC_URL || `${proto}://${host}`;
+  if (!PUBLIC_URL && (host.startsWith('localhost') || host.startsWith('127.0.0.1'))) {
+    const lanIp = getLanIp();
+    if (lanIp) detectedBase = `http://${lanIp}:${PORT}`;
+  }
   res.json({
     publicUrl: detectedBase,
     iceServers: buildIceServers(),
@@ -527,6 +543,7 @@ setInterval(() => {
   }
 }, 30_000);
 
-server.listen(PORT, () => {
-  console.log(`Safira QR Signaling Server listening on http://localhost:${PORT}`);
+server.listen(PORT, '0.0.0.0', () => {
+  const lanIp = getLanIp();
+  console.log(`Safira QR Signaling Server listening on http://localhost:${PORT}${lanIp ? ` (LAN: http://${lanIp}:${PORT})` : ''}`);
 });
