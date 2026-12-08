@@ -485,6 +485,15 @@
 
     const actions = entry.row.querySelector('.qr-file-actions');
     if (actions) {
+      actions.style.cssText = 'display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;';
+
+      const addBtn = document.createElement('button');
+      addBtn.className = 'btn btn-ghost';
+      addBtn.style.cssText = 'padding:8px 12px; font-size:12px; min-height:48px;';
+      addBtn.textContent = '+ Add to Vault';
+      addBtn.onclick = () => addQrEntryToVault(entry, addBtn);
+      actions.appendChild(addBtn);
+
       const saveBtn = document.createElement('button');
       saveBtn.className = 'btn btn-primary';
       saveBtn.style.cssText = 'padding:8px 14px; font-size:12.5px; min-height:48px;';
@@ -500,6 +509,63 @@
     }
 
     setStatus('Done — Transfer complete!', 'ok');
+  }
+
+  async function addQrEntryToVault(entry, btn) {
+    if (!entry || !entry.blob) return;
+    if (typeof currentUser === 'undefined' || !currentUser || typeof state === 'undefined') {
+      if (typeof showToast === 'function') showToast('Log in to your Safira account to add files to your vault', true);
+      return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = 'Adding...';
+
+    try {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error('Failed to read file'));
+        reader.readAsDataURL(entry.blob);
+      });
+
+      const userK = currentUser._key || (typeof userKey === 'function' ? userKey(currentUser.name) : currentUser.name);
+      const cat = (state.category && !['__all__', '__starred__', '__trash__'].includes(state.category))
+        ? state.category
+        : 'other';
+
+      const newDoc = {
+        id: 'd' + Date.now() + Math.random().toString(36).slice(2, 7),
+        userKey: userK,
+        name: entry.meta.name,
+        category: cat,
+        expiry: '',
+        notes: 'Received via QR Share',
+        fileDataUrl: dataUrl,
+        fileName: entry.meta.name,
+        fileType: entry.meta.mimeType || 'application/octet-stream',
+        fileSize: entry.meta.size || entry.blob.size,
+        addedAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        starred: false,
+      };
+
+      state.docs.unshift(newDoc);
+      if (typeof dbPutDoc === 'function') await dbPutDoc(newDoc);
+      if (typeof saveDocs === 'function') await saveDocs();
+      if (typeof render === 'function') render();
+
+      if (typeof syncVaultToCloud === 'function' && entry.blob.size <= 15 * 1024 * 1024) {
+        syncVaultToCloud(true);
+      }
+
+      btn.textContent = '✓ Added';
+      if (typeof showToast === 'function') showToast(`Added "${entry.meta.name}" to your Safira files!`);
+    } catch (err) {
+      btn.disabled = false;
+      btn.textContent = '+ Add to Vault';
+      if (typeof showToast === 'function') showToast('Could not add file: ' + (err.message || 'Error'), true);
+    }
   }
 
   window.saveAllQrFiles = async function () {
