@@ -17,7 +17,7 @@
     if (window.location.protocol.startsWith('http') && window.location.port === '3001') {
       return window.location.origin;
     }
-    return 'http://localhost:3001';
+    return 'https://safira-1.onrender.com';
   }
 
   function generateSessionId(len = 14) {
