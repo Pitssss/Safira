@@ -236,8 +236,10 @@
   </div>
 
   <script>
-    const CHUNK_SIZE = 64 * 1024; // 64KB
-    const MAX_BUFFER = 256 * 1024;
+    const CHUNK_SIZE = 64 * 1024; // 64KB SCTP-safe chunk
+    const READ_BLOCK_SIZE = 2 * 1024 * 1024; // 2MB disk read block for high speed
+    const MAX_BUFFER = 4 * 1024 * 1024; // 4MB send buffer
+    const BUFFER_LOW_THRESHOLD = 1024 * 1024; // 1MB
     const WEBRTC_TIMEOUT_MS = 8000;
 
     const parts = window.location.pathname.split('/').filter(Boolean);
@@ -264,6 +266,7 @@
     let relayMode = false;
     let rtcFallbackTimer = null;
     let wakeLock = null;
+    let keepAliveCtx = null;
     let isTransferring = false;
 
     let iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
@@ -315,8 +318,30 @@
       return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
     }
 
+    function startBackgroundKeepAlive() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx || keepAliveCtx) return;
+        keepAliveCtx = new AudioCtx();
+        const osc = keepAliveCtx.createOscillator();
+        const gain = keepAliveCtx.createGain();
+        gain.gain.value = 0.0001; // virtually silent
+        osc.connect(gain);
+        gain.connect(keepAliveCtx.destination);
+        osc.start();
+      } catch {}
+    }
+
+    function stopBackgroundKeepAlive() {
+      if (keepAliveCtx) {
+        try { keepAliveCtx.close(); } catch {}
+        keepAliveCtx = null;
+      }
+    }
+
     async function acquireWakeLock() {
       wakeWarn.classList.add('show');
+      startBackgroundKeepAlive();
       if ('wakeLock' in navigator) {
         try {
           wakeLock = await navigator.wakeLock.request('screen');
@@ -326,6 +351,7 @@
 
     async function releaseWakeLock() {
       wakeWarn.classList.remove('show');
+      stopBackgroundKeepAlive();
       if (wakeLock) {
         try { await wakeLock.release(); } catch {}
         wakeLock = null;
@@ -473,7 +499,7 @@
         pc = new RTCPeerConnection({ iceServers });
         dc = pc.createDataChannel('safira-files', { ordered: true });
         dc.binaryType = 'arraybuffer';
-        dc.bufferedAmountLowThreshold = MAX_BUFFER;
+        dc.bufferedAmountLowThreshold = BUFFER_LOW_THRESHOLD;
 
         dc.onopen = () => {
           if (rtcFallbackTimer) {
@@ -594,14 +620,19 @@
 
             let offset = 0;
             while (offset < file.size) {
-              const slice = file.slice(offset, offset + CHUNK_SIZE);
-              const buf = await slice.arrayBuffer();
-              if (dc.bufferedAmount > MAX_BUFFER) {
-                await waitForBufferLow();
+              const blockEnd = Math.min(file.size, offset + READ_BLOCK_SIZE);
+              const blockBuf = await file.slice(offset, blockEnd).arrayBuffer();
+              let innerOffset = 0;
+              while (innerOffset < blockBuf.byteLength) {
+                if (dc.bufferedAmount > MAX_BUFFER) {
+                  await waitForBufferLow();
+                }
+                const chunkLen = Math.min(CHUNK_SIZE, blockBuf.byteLength - innerOffset);
+                dc.send(new Uint8Array(blockBuf, innerOffset, chunkLen));
+                innerOffset += chunkLen;
+                offset += chunkLen;
+                updateProgress(completedBytes + offset);
               }
-              dc.send(buf);
-              offset += buf.byteLength;
-              updateProgress(completedBytes + offset);
             }
             completedBytes += file.size;
             dc.send(JSON.stringify({ type: 'file-end', fileId }));

@@ -9,6 +9,7 @@
   let incomingFiles = new Map(); // fileId -> { meta, chunks, receivedBytes, blob, blobUrl, row }
   let activeFileId = null;
   let wakeLock = null;
+  let keepAliveCtx = null;
   let isTransferring = false;
 
   function getDefaultServerUrl() {
@@ -48,9 +49,31 @@
     return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
   }
 
+  function startBackgroundKeepAlive() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx || keepAliveCtx) return;
+      keepAliveCtx = new AudioCtx();
+      const osc = keepAliveCtx.createOscillator();
+      const gain = keepAliveCtx.createGain();
+      gain.gain.value = 0.0001;
+      osc.connect(gain);
+      gain.connect(keepAliveCtx.destination);
+      osc.start();
+    } catch {}
+  }
+
+  function stopBackgroundKeepAlive() {
+    if (keepAliveCtx) {
+      try { keepAliveCtx.close(); } catch {}
+      keepAliveCtx = null;
+    }
+  }
+
   async function acquireWakeLock() {
     const w = document.getElementById('qr-wake-warn');
     if (w) w.classList.add('show');
+    startBackgroundKeepAlive();
     if ('wakeLock' in navigator) {
       try {
         wakeLock = await navigator.wakeLock.request('screen');
@@ -61,6 +84,7 @@
   async function releaseWakeLock() {
     const w = document.getElementById('qr-wake-warn');
     if (w) w.classList.remove('show');
+    stopBackgroundKeepAlive();
     if (wakeLock) {
       try { await wakeLock.release(); } catch {}
       wakeLock = null;
