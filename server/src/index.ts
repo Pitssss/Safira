@@ -196,6 +196,47 @@ app.get('/api/qr', httpRateLimit(60, 60_000), async (req, res) => {
   }
 });
 
+const VAULT_ROOT = path.resolve(__dirname, '..', '..');
+const ALLOWED_VAULT_ASSETS = new Set([
+  'index.html',
+  'qr-share.js',
+  'qr-share.css',
+  'sw.js',
+  'manifest.json',
+  'favicon.ico',
+  'safira.ico',
+  'icon-192.png',
+  'icon-512.png',
+  'pokesprite.min.css',
+  'pokesprite.min.js',
+  'pokesprite.png',
+  'bg_snowy_mountain.jpg',
+]);
+
+// Serve main Safira Vault App at root / and allowlisted frontend assets
+app.get('/', httpRateLimit(120, 60_000), (_req, res) => {
+  const indexPath = path.join(VAULT_ROOT, 'index.html');
+  if (fs.existsSync(indexPath)) {
+    res.sendFile(indexPath);
+    return;
+  }
+  res.status(404).send('Safira Vault index.html not found.');
+});
+
+app.get('/:assetName', (req, res, next) => {
+  const assetName = String(req.params.assetName || '');
+  if (!ALLOWED_VAULT_ASSETS.has(assetName)) {
+    next();
+    return;
+  }
+  const assetPath = path.join(VAULT_ROOT, assetName);
+  if (fs.existsSync(assetPath)) {
+    res.sendFile(assetPath);
+    return;
+  }
+  next();
+});
+
 // Standalone sender page
 app.get('/s/:sessionId', httpRateLimit(60, 60_000), (req, res) => {
   const sessionId = String(req.params.sessionId || '');

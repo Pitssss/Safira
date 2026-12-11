@@ -280,11 +280,16 @@
     </div>
 
     <div id="session-prompt-area" style="display:none; margin-bottom:14px;">
-      <p style="font-size:13px; color:var(--text-dim); margin:0 0 10px 0; line-height:1.45;">
-        Scan a QR code from Safira, or paste a Safira Share Link / Session Code below:
-      </p>
-      <input type="text" id="manual-session-input" placeholder="https://safira-1.onrender.com/s/..." style="width:100%; padding:12px 14px; border-radius:10px; border:1px solid var(--border); background:var(--surface-2); color:var(--text); font-size:14px; margin-bottom:10px; outline:none;" />
-      <button class="btn" id="manual-connect-btn" type="button">Connect to Receiver</button>
+      <a id="back-to-vault-btn" href="/" style="display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:48px; margin-bottom:14px; border-radius:12px; background:linear-gradient(135deg, #3B82F6, #4F46E5); color:#fff; font-weight:700; font-size:15px; text-decoration:none;">
+        ← Open My Safira Vault (Main App)
+      </a>
+      <div style="border-top:1px solid var(--border); padding-top:12px;">
+        <p style="font-size:12.5px; color:var(--text-dim); margin:0 0 10px 0; line-height:1.45;">
+          Or to send files to another device, paste its Safira Share Link / Session Code:
+        </p>
+        <input type="text" id="manual-session-input" placeholder="https://safira-1.onrender.com/s/..." style="width:100%; padding:12px 14px; border-radius:10px; border:1px solid var(--border); background:var(--surface-2); color:var(--text); font-size:14px; margin-bottom:10px; outline:none;" />
+        <button class="btn" id="manual-connect-btn" type="button" style="background:var(--surface-2); border:1px solid var(--border);">Connect to Receiver</button>
+      </div>
     </div>
 
     <div id="send-area" style="display:none;">
@@ -678,7 +683,15 @@
       const manualBtn = document.getElementById('manual-connect-btn');
 
       if (!sessionId) {
-        setStatus('Enter share link or scan QR', '');
+        setStatus('Sender page opened directly', '');
+        const backBtn = document.getElementById('back-to-vault-btn');
+        if (backBtn) {
+          if (window.location.pathname.includes('/server/public/')) {
+            backBtn.href = '../../index.html';
+          } else {
+            backBtn.href = '/';
+          }
+        }
         if (promptArea) promptArea.style.display = 'block';
         if (manualBtn && manualInput) {
           manualBtn.onclick = () => {

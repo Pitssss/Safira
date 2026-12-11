@@ -19,7 +19,10 @@
   function getDefaultServerUrl() {
     const saved = localStorage.getItem(LS_QR_SERVER);
     if (saved) return saved.replace(/\/+$/, '');
-    if (window.location.protocol.startsWith('http') && window.location.port === '3001') {
+    if (
+      window.location.protocol.startsWith('http') &&
+      (window.location.port === '3001' || window.location.hostname.endsWith('.onrender.com'))
+    ) {
       return window.location.origin;
     }
     return 'https://safira-1.onrender.com';

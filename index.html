@@ -6962,9 +6962,20 @@ function isVideoDoc(doc){
   if(!doc) return false;
   const fileUrl = doc.fileDataUrl || doc.dataUrl || '';
   const mime = (doc.fileType || '').toLowerCase();
-  const fname = (doc.fileName || doc.name || doc.title || '').toLowerCase();
+  const fname = ((doc.fileName || '') + ' ' + (doc.name || '') + ' ' + (doc.title || '')).toLowerCase();
   if(mime.startsWith('video/') || fileUrl.startsWith('data:video/')) return true;
-  return /\.(mp4|webm|mov|m4v|ogg|ogv|3gp|mkv)$/i.test(fname);
+  if(/\.(mp4|webm|mov|m4v|ogg|ogv|3gp|mkv)(\b|$)/i.test(fname)) return true;
+  // Detect MP4/MOV ('ftyp') or WebM (0x1A45DFA3 -> 'GkXf') magic bytes in base64 Data URLs
+  const commaIdx = fileUrl.indexOf(';base64,');
+  if(commaIdx > 0){
+    const headB64 = fileUrl.slice(commaIdx + 8, commaIdx + 40);
+    if(headB64.startsWith('GkXf')) return true;
+    try {
+      const bin = atob(headB64.slice(0, 24));
+      if(bin.indexOf('ftyp') === 4) return true;
+    } catch(e){}
+  }
+  return false;
 }
 
 function getVideoMimeType(doc){
