@@ -1,0 +1,17 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Launch Safira Vault (Local)",
+      "type": "chrome",
+      "request": "launch",
+      "file": "${workspaceFolder}/index.html"
+    },
+    {
+      "name": "Launch Safira Vault (Live Vercel)",
+      "type": "chrome",
+      "request": "launch",
+      "url": "https://safira-pearl-delta.vercel.app/"
+    }
+  ]
+}
