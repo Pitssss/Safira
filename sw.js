@@ -1,23 +1,17 @@
-// Safira Service Worker
-const CACHE_NAME = 'safira-vault-v1';
-const ASSETS = [
-  './',
-  './index.html',
+// Safira Service Worker — Network-First for App Shell, Cache Fallback Offline
+const CACHE_NAME = 'safira-vault-v4';
+const STATIC_ASSETS = [
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
-  './favicon.ico',
-  './pokesprite.min.css',
-  './pokesprite.min.js',
-  './pokesprite.png',
-  './bg_snowy_mountain.jpg'
+  './favicon.ico'
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).catch(() => {})
-  );
   self.skipWaiting();
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS)).catch(() => {})
+  );
 });
 
 self.addEventListener('activate', (event) => {
@@ -26,9 +20,8 @@ self.addEventListener('activate', (event) => {
       Promise.all(
         keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
       )
-    )
+    ).then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 self.addEventListener('fetch', (event) => {
@@ -40,18 +33,44 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  event.respondWith(
-    caches.match(event.request).then((cached) => {
-      if (cached) return cached;
-      return fetch(event.request)
+  const isAppCode =
+    event.request.mode === 'navigate' ||
+    reqUrl.pathname === '/' ||
+    reqUrl.pathname.endsWith('.html') ||
+    reqUrl.pathname.endsWith('.js') ||
+    reqUrl.pathname.endsWith('.css');
+
+  if (isAppCode) {
+    // Network-first so code updates and bug fixes take effect immediately
+    event.respondWith(
+      fetch(event.request, { cache: 'no-cache' })
         .then((response) => {
-          if (response && response.status === 200 && response.type === 'basic') {
-            const responseClone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseClone));
+          if (response && response.status === 200) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
           }
           return response;
         })
-        .catch(() => caches.match(event.request).then((res) => res || caches.match('./index.html')));
+        .catch(() =>
+          caches.match(event.request).then((res) => res || caches.match('./index.html'))
+        )
+    );
+    return;
+  }
+
+  // Static icons/images: Stale-while-revalidate
+  event.respondWith(
+    caches.match(event.request).then((cached) => {
+      const networkFetch = fetch(event.request)
+        .then((response) => {
+          if (response && response.status === 200 && response.type === 'basic') {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          }
+          return response;
+        })
+        .catch(() => cached);
+      return cached || networkFetch;
     })
   );
 });

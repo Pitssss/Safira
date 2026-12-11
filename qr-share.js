@@ -469,15 +469,19 @@
   }
 
   function finalizeFileEntry(entry, blob) {
-    entry.blob = blob;
-    entry.blobUrl = URL.createObjectURL(blob);
+    const resolvedMime = inferMimeFromName(entry.meta.name, entry.meta.mimeType || blob.type);
+    entry.meta.mimeType = resolvedMime;
+    entry.blob = blob.type === resolvedMime ? blob : new Blob([blob], { type: resolvedMime });
+    entry.blobUrl = URL.createObjectURL(entry.blob);
 
     const fill = entry.row.querySelector('.qr-mini-fill');
     if (fill) fill.style.width = '100%';
 
     const thumb = entry.row.querySelector('.qr-file-thumb');
-    if (thumb && entry.meta.mimeType && entry.meta.mimeType.startsWith('image/')) {
+    if (thumb && resolvedMime.startsWith('image/')) {
       thumb.innerHTML = `<img src="${entry.blobUrl}" alt="preview" />`;
+    } else if (thumb && resolvedMime.startsWith('video/')) {
+      thumb.innerHTML = `<video src="${entry.blobUrl}#t=0.1" muted playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover;"></video>`;
     }
 
     const sub = entry.row.querySelector('.qr-file-sub');
@@ -511,6 +515,17 @@
     setStatus('Done — Transfer complete!', 'ok');
   }
 
+  function inferMimeFromName(name, currentMime) {
+    if (currentMime && currentMime !== 'application/octet-stream') return currentMime;
+    const ext = (name || '').split('.').pop().toLowerCase();
+    const map = {
+      mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/mp4', webm: 'video/webm', ogg: 'video/ogg', ogv: 'video/ogg', '3gp': 'video/3gpp',
+      png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml',
+      pdf: 'application/pdf', mp3: 'audio/mpeg', wav: 'audio/wav', txt: 'text/plain'
+    };
+    return map[ext] || currentMime || 'application/octet-stream';
+  }
+
   async function addQrEntryToVault(entry, btn) {
     if (!entry || !entry.blob) return;
     if (typeof currentUser === 'undefined' || !currentUser || typeof state === 'undefined') {
@@ -522,11 +537,14 @@
     btn.textContent = 'Adding...';
 
     try {
+      const resolvedMime = inferMimeFromName(entry.meta.name, entry.meta.mimeType || entry.blob.type);
+      const typedBlob = entry.blob.type === resolvedMime ? entry.blob : new Blob([entry.blob], { type: resolvedMime });
+
       const dataUrl = await new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);
         reader.onerror = () => reject(new Error('Failed to read file'));
-        reader.readAsDataURL(entry.blob);
+        reader.readAsDataURL(typedBlob);
       });
 
       const userK = currentUser._key || (typeof userKey === 'function' ? userKey(currentUser.name) : currentUser.name);
@@ -543,7 +561,7 @@
         notes: 'Received via QR Share',
         fileDataUrl: dataUrl,
         fileName: entry.meta.name,
-        fileType: entry.meta.mimeType || 'application/octet-stream',
+        fileType: resolvedMime,
         fileSize: entry.meta.size || entry.blob.size,
         addedAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
