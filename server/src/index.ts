@@ -50,6 +50,7 @@ interface SessionRoom {
   accepted: boolean;
   relayMode: boolean;
   lastActivity: number;
+  cleanupTimer?: NodeJS.Timeout | null;
   relayFiles: Map<string, RelayFileEntry>;
 }
 
@@ -114,6 +115,10 @@ function deleteRelayFile(entry: RelayFileEntry) {
 function cleanupSession(sessionId: string) {
   const room = sessions.get(sessionId);
   if (!room) return;
+  if (room.cleanupTimer) {
+    clearTimeout(room.cleanupTimer);
+    room.cleanupTimer = null;
+  }
   for (const entry of room.relayFiles.values()) {
     deleteRelayFile(entry);
   }
@@ -373,6 +378,15 @@ wss.on('connection', (ws, req) => {
 
     const type = String(msg.type || '');
 
+    if (type === 'ping') {
+      if (boundSessionId) {
+        const r = sessions.get(boundSessionId);
+        if (r) r.lastActivity = Date.now();
+      }
+      sendJson(ws, { type: 'pong' });
+      return;
+    }
+
     if (type === 'create-session') {
       const sessionId = String(msg.sessionId || '').trim();
       const deviceName = String(msg.deviceName || 'Safira Receiver').slice(0, 64);
@@ -382,19 +396,35 @@ wss.on('connection', (ws, req) => {
         return;
       }
 
+      const existing = sessions.get(sessionId);
+      if (existing) {
+        if (existing.cleanupTimer) {
+          clearTimeout(existing.cleanupTimer);
+          existing.cleanupTimer = null;
+        }
+        if (existing.receiver !== ws && existing.receiver.readyState === WebSocket.OPEN) {
+          try { existing.receiver.close(); } catch {}
+        }
+        boundSessionId = sessionId;
+        role = 'receiver';
+        existing.receiver = ws;
+        existing.receiverDevice = deviceName;
+        existing.lastActivity = Date.now();
+        sendJson(ws, { type: 'session-created', sessionId, resumed: true });
+        if (existing.sender && existing.sender.readyState === WebSocket.OPEN && !existing.accepted) {
+          sendJson(ws, { type: 'sender-joined', deviceName: existing.senderDevice || 'Sender' });
+        }
+        return;
+      }
+
       // Limit active sessions per IP
       let ipSessionCount = 0;
       for (const r of sessions.values()) {
         if (r.receiverIp === ip) ipSessionCount += 1;
       }
-      if (ipSessionCount >= 10 && !sessions.has(sessionId)) {
+      if (ipSessionCount >= 10) {
         sendJson(ws, { type: 'error', code: 'RATE_LIMITED', message: 'Too many active sessions from this network.' });
         return;
-      }
-
-      const existing = sessions.get(sessionId);
-      if (existing && existing.receiver !== ws && existing.receiver.readyState === WebSocket.OPEN) {
-        existing.receiver.close();
       }
 
       boundSessionId = sessionId;
@@ -409,6 +439,7 @@ wss.on('connection', (ws, req) => {
         accepted: false,
         relayMode: false,
         lastActivity: Date.now(),
+        cleanupTimer: null,
         relayFiles: new Map(),
       });
 
@@ -421,7 +452,7 @@ wss.on('connection', (ws, req) => {
       const deviceName = String(msg.deviceName || 'Unknown Device').slice(0, 64);
       const room = sessions.get(sessionId);
 
-      if (!room || room.receiver.readyState !== WebSocket.OPEN) {
+      if (!room || (room.receiver.readyState !== WebSocket.OPEN && !room.cleanupTimer)) {
         sendJson(ws, {
           type: 'error',
           code: 'SESSION_EXPIRED',
@@ -431,24 +462,21 @@ wss.on('connection', (ws, req) => {
       }
 
       if (room.sender && room.sender !== ws && room.sender.readyState === WebSocket.OPEN) {
-        sendJson(ws, {
-          type: 'error',
-          code: 'ROOM_BUSY',
-          message: 'Another sender is already connected to this session.',
-        });
-        return;
+        try { room.sender.close(); } catch {}
       }
 
       boundSessionId = sessionId;
       role = 'sender';
       room.sender = ws;
       room.senderDevice = deviceName;
-      room.accepted = false;
-      room.relayMode = false;
       room.lastActivity = Date.now();
 
       sendJson(ws, { type: 'joined-session', sessionId, receiverDevice: room.receiverDevice });
-      sendJson(room.receiver, { type: 'sender-joined', deviceName });
+      if (room.accepted) {
+        sendJson(ws, { type: 'sender-accepted' });
+      } else {
+        sendJson(room.receiver, { type: 'sender-joined', deviceName });
+      }
       return;
     }
 
@@ -493,24 +521,39 @@ wss.on('connection', (ws, req) => {
 
   ws.on('close', () => {
     if (!boundSessionId) return;
-    const room = sessions.get(boundSessionId);
+    const sid = boundSessionId;
+    const room = sessions.get(sid);
     if (!room) return;
 
     if (role === 'receiver' && room.receiver === ws) {
-      sendJson(room.sender, { type: 'session-closed', message: 'Receiver closed the session.' });
-      if (room.sender && room.sender.readyState === WebSocket.OPEN) {
-        room.sender.close();
-      }
-      cleanupSession(boundSessionId);
+      // Allow a 15-second grace period for mobile tab switch / proxy reconnect
+      if (room.cleanupTimer) clearTimeout(room.cleanupTimer);
+      room.cleanupTimer = setTimeout(() => {
+        const current = sessions.get(sid);
+        if (current && current.receiver === ws) {
+          sendJson(current.sender, { type: 'session-closed', message: 'Receiver closed the session.' });
+          if (current.sender && current.sender.readyState === WebSocket.OPEN) {
+            current.sender.close();
+          }
+          cleanupSession(sid);
+        }
+      }, 15_000);
     } else if (role === 'sender' && room.sender === ws) {
       room.sender = null;
       room.senderDevice = null;
-      room.accepted = false;
-      room.relayMode = false;
       sendJson(room.receiver, { type: 'sender-left' });
     }
   });
 });
+
+// Keep WebSockets alive through reverse proxies (Render 55s idle timeout)
+setInterval(() => {
+  for (const client of wss.clients) {
+    if (client.readyState === WebSocket.OPEN) {
+      try { client.ping(); } catch {}
+    }
+  }
+}, 25_000);
 
 // Periodic session expiry (15m inactivity) and relay temp-file expiry (10m)
 setInterval(() => {

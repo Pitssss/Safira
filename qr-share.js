@@ -11,6 +11,10 @@
   let wakeLock = null;
   let keepAliveCtx = null;
   let isTransferring = false;
+  let pingTimer = null;
+  let reconnectTimer = null;
+  let modalOpen = false;
+  let sessionExpired = false;
 
   function getDefaultServerUrl() {
     const saved = localStorage.getItem(LS_QR_SERVER);
@@ -178,55 +182,40 @@
     if (b) b.classList.toggle('show', Boolean(show));
   }
 
+  function stopHeartbeat() {
+    if (pingTimer) {
+      clearInterval(pingTimer);
+      pingTimer = null;
+    }
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+  }
+
   function cleanupConnections() {
     isTransferring = false;
+    stopHeartbeat();
     releaseWakeLock();
     if (pc) {
       try { pc.close(); } catch {}
       pc = null;
     }
     if (ws) {
-      try { ws.close(); } catch {}
+      try { ws.onclose = null; ws.onerror = null; ws.close(); } catch {}
       ws = null;
     }
   }
 
-  async function startSession() {
-    cleanupConnections();
-    setRelayBadge(false);
-    const banner = document.getElementById('qr-accept-banner');
-    if (banner) banner.classList.remove('show');
-
-    if (typeof WebSocket === 'undefined') {
-      setStatus('Unsupported browser', 'bad');
-      return;
-    }
-
-    const baseUrl = getDefaultServerUrl();
-    sessionId = generateSessionId(14);
-
-    let publicBase = baseUrl;
-    try {
-      const cfgRes = await fetch(`${baseUrl}/api/qr-config`);
-      if (cfgRes.ok) {
-        const cfg = await cfgRes.json();
-        if (cfg.publicUrl) publicBase = cfg.publicUrl.replace(/\/+$/, '');
-        if (Array.isArray(cfg.iceServers)) iceServers = cfg.iceServers;
-      }
-    } catch {}
-
-    const shareUrl = `${publicBase}/s/${sessionId}`;
-    const urlEl = document.getElementById('qr-share-url');
-    if (urlEl) urlEl.textContent = shareUrl;
-
-    const frame = document.getElementById('qr-svg-frame');
-    if (frame) {
-      frame.innerHTML = `<img src="${baseUrl}/api/qr?text=${encodeURIComponent(shareUrl)}" alt="QR Code" onerror="this.parentElement.innerHTML='<span style=\\'color:#EF4444;font-size:12px;text-align:center\\'>Start server on ${baseUrl} to render QR</span>'" />`;
+  function connectReceiverWs(baseUrl, attempt = 0) {
+    stopHeartbeat();
+    if (!modalOpen || sessionExpired) return;
+    if (ws) {
+      try { ws.onclose = null; ws.onerror = null; ws.close(); } catch {}
+      ws = null;
     }
 
     const wsUrl = baseUrl.replace(/^http/i, 'ws') + '/ws';
-    setStatus('Connecting to signaling...', '');
-
     try {
       ws = new WebSocket(wsUrl);
     } catch {
@@ -240,13 +229,21 @@
         sessionId,
         deviceName: detectDeviceName(),
       }));
+      pingTimer = setInterval(() => {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'ping' }));
+        }
+      }, 20000);
     };
 
     ws.onmessage = async (event) => {
       const msg = JSON.parse(event.data);
+      if (msg.type === 'pong') return;
 
       if (msg.type === 'session-created') {
-        setStatus('Waiting for sender to scan QR...', '');
+        if (!pc || pc.connectionState !== 'connected') {
+          setStatus('Waiting for sender to scan QR...', '');
+        }
         return;
       }
 
@@ -271,6 +268,8 @@
       }
 
       if (msg.type === 'session-expired') {
+        sessionExpired = true;
+        stopHeartbeat();
         setStatus('Session expired — tap Refresh QR', 'bad');
         isTransferring = false;
         releaseWakeLock();
@@ -296,9 +295,65 @@
       }
     };
 
-    ws.onerror = () => {
-      setStatus('Connection lost / server unreachable', 'bad');
+    ws.onclose = () => {
+      stopHeartbeat();
+      if (!modalOpen || sessionExpired) return;
+      if (attempt < 6) {
+        const delay = Math.min(5000, 1200 * (attempt + 1));
+        setStatus(`Reconnecting to server (${attempt + 1}/6)...`, '');
+        reconnectTimer = setTimeout(() => connectReceiverWs(baseUrl, attempt + 1), delay);
+      } else {
+        setStatus('Connection lost — tap Refresh QR', 'bad');
+      }
     };
+
+    ws.onerror = () => {};
+  }
+
+  async function startSession() {
+    cleanupConnections();
+    sessionExpired = false;
+    setRelayBadge(false);
+    const banner = document.getElementById('qr-accept-banner');
+    if (banner) banner.classList.remove('show');
+
+    if (typeof WebSocket === 'undefined') {
+      setStatus('Unsupported browser', 'bad');
+      return;
+    }
+
+    const baseUrl = getDefaultServerUrl();
+    sessionId = generateSessionId(14);
+    setStatus('Connecting to signaling...', '');
+
+    const wakeHint = setTimeout(() => {
+      setStatus('Waking up cloud server (up to 40s on free tier)...', '');
+    }, 2200);
+
+    let publicBase = baseUrl;
+    try {
+      const cfgRes = await fetch(`${baseUrl}/api/qr-config`);
+      if (cfgRes.ok) {
+        const cfg = await cfgRes.json();
+        if (cfg.publicUrl) publicBase = cfg.publicUrl.replace(/\/+$/, '');
+        if (Array.isArray(cfg.iceServers)) iceServers = cfg.iceServers;
+      }
+    } catch {} finally {
+      clearTimeout(wakeHint);
+    }
+
+    if (!modalOpen) return;
+
+    const shareUrl = `${publicBase}/s/${sessionId}`;
+    const urlEl = document.getElementById('qr-share-url');
+    if (urlEl) urlEl.textContent = shareUrl;
+
+    const frame = document.getElementById('qr-svg-frame');
+    if (frame) {
+      frame.innerHTML = `<img src="${baseUrl}/api/qr?text=${encodeURIComponent(shareUrl)}" alt="QR Code" onerror="this.parentElement.innerHTML='<span style=\\'color:#EF4444;font-size:12px;text-align:center\\'>Server unreachable at ${baseUrl}</span>'" />`;
+    }
+
+    connectReceiverWs(baseUrl, 0);
   }
 
   async function receiveRelayFile(baseUrl, msg) {
@@ -609,6 +664,7 @@
   };
 
   window.openQrShareModal = function () {
+    modalOpen = true;
     ensureModalMounted();
     document.getElementById('qr-share-overlay').classList.add('show');
     if (typeof setBodyModalLock === 'function') setBodyModalLock(true);
@@ -616,6 +672,7 @@
   };
 
   window.closeQrShareModal = function () {
+    modalOpen = false;
     const ov = document.getElementById('qr-share-overlay');
     if (ov) ov.classList.remove('show');
     if (typeof setBodyModalLock === 'function') setBodyModalLock(false);
