@@ -2741,6 +2741,7 @@
 
       <!-- Recover via File -->
       <form id="rec-tab-file" onsubmit="event.preventDefault(); executeFileRecovery();" style="margin:0;">
+        <input type="text" autocomplete="username" style="display:none;" tabindex="-1" aria-hidden="true">
         <p style="font-size:13px; color:var(--text-dim); margin-bottom:14px; line-height:1.5;">
           Select your exported <code>.vault</code> backup file and enter your password to restore your documents and account.
         </p>
@@ -2787,7 +2788,7 @@
           </div>
           <div class="field">
             <label>Sync Secret Token (Optional)</label>
-            <input type="password" id="rec-cf-token" placeholder="Opsyonal: secret key" autocomplete="off">
+            <input type="text" id="rec-cf-token" placeholder="Opsyonal: secret key" autocomplete="off" style="-webkit-text-security:disc;">
           </div>
         </div>
 
@@ -2799,7 +2800,7 @@
           </div>
           <div class="field">
             <label>Supabase Anon Public Key</label>
-            <input type="password" id="rec-cloud-key" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..." autocomplete="off">
+            <input type="text" id="rec-cloud-key" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..." autocomplete="off" style="-webkit-text-security:disc;">
           </div>
         </div>
 
@@ -2899,7 +2900,7 @@
 
           <div class="field">
             <label>Sync Secret Token <span style="color:var(--text-faint); font-weight:normal;">(Opsyonal / Dagdag Seguridad)</span></label>
-            <input type="password" id="cfg-cf-token" placeholder="Halimbawa: my-private-vault-token-123" autocomplete="off">
+            <input type="text" id="cfg-cf-token" placeholder="Halimbawa: my-private-vault-token-123" autocomplete="off" style="-webkit-text-security:disc;">
           </div>
         </div>
 
@@ -2913,7 +2914,7 @@
 
           <div class="field">
             <label>Supabase Public Anon Key</label>
-            <input type="password" id="cfg-cloud-key" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." autocomplete="off">
+            <input type="text" id="cfg-cloud-key" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." autocomplete="off" style="-webkit-text-security:disc;">
           </div>
         </div>
 
@@ -3047,6 +3048,7 @@ CREATE POLICY "Allow anon access" ON keepsafe_vault FOR ALL USING (true) WITH CH
         </div>
 
         <form onsubmit="event.preventDefault(); executeModalFileRestore();" style="background:var(--surface-2); border:1px solid var(--border-soft); border-radius:var(--radius-m); padding:16px; margin:0;">
+          <input type="text" autocomplete="username" style="display:none;" tabindex="-1" aria-hidden="true">
           <strong style="font-size:13.5px; display:block; margin-bottom:4px;">Restore Vault from Backup File</strong>
           <span style="font-size:12px; color:var(--text-dim); display:block; margin-bottom:12px;">Reload your previously saved backup files</span>
           <div class="field" style="margin-bottom:10px;">
