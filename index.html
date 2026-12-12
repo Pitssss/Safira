@@ -1298,7 +1298,49 @@
     display: flex;
     flex-direction: column;
     flex-shrink: 0;
+    overflow-y: auto;
     transition: background 0.2s ease, border-color 0.2s ease;
+  }
+  .cs-storage-card {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-m);
+    padding: 12px 14px;
+  }
+  .cs-storage-header {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    flex-wrap: wrap;
+    margin-bottom: 9px;
+    font-size: 12.5px;
+    color: var(--text-dim);
+  }
+  .cs-storage-header strong {
+    font-size: 15.5px;
+    font-weight: 700;
+    color: var(--text);
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    letter-spacing: -0.02em;
+  }
+  .cs-storage-bar {
+    height: 5px;
+    width: 100%;
+    background: var(--surface-3);
+    border-radius: 999px;
+    overflow: hidden;
+    margin-bottom: 9px;
+  }
+  .cs-storage-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #F97316, #EA580C);
+    transition: width 0.35s ease, background 0.25s ease;
+  }
+  .cs-storage-sub {
+    font-size: 11px;
+    color: var(--text-dim);
+    line-height: 1.35;
   }
   .cs-sidebar-section-title {
     font-size: 11px;
@@ -1448,6 +1490,65 @@
     background: var(--surface-2);
     color: var(--primary);
     box-shadow: var(--shadow-sm);
+  }
+
+  /* File Type Filter Pills & Sort Controls */
+  .cs-filter-sort-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin: 16px 0 14px 0;
+  }
+  .cs-filter-pills {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .cs-filter-pill {
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-size: 12.5px;
+    font-weight: 500;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+  }
+  .cs-filter-pill:hover {
+    border-color: var(--primary);
+    color: var(--text);
+  }
+  .cs-filter-pill.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #FFFFFF;
+    font-weight: 600;
+    box-shadow: 0 4px 12px rgba(59, 130, 246, 0.28);
+  }
+  .cs-sort-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+    font-size: 12.5px;
+    color: var(--text-dim);
+  }
+  .cs-sort-select {
+    width: auto !important;
+    min-width: 142px;
+    padding: 6px 12px;
+    font-size: 12.5px;
+    font-weight: 500;
+    border-radius: 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    cursor: pointer;
   }
 
   /* Big Drag & Drop Zone */
@@ -1742,6 +1843,9 @@
     overflow-y: auto;
     transition: background 0.2s ease, border-color 0.2s ease;
   }
+  .cs-inspector.is-collapsed {
+    display: none;
+  }
   .cs-inspector-head {
     display: flex;
     align-items: center;
@@ -1789,6 +1893,7 @@
 
   /* Responsive Adjustments */
   @media (max-width: 1100px) {
+    .cs-desktop-only-btn { display: none !important; }
     .cs-inspector { display: none; }
     .cs-inspector.show-mobile { display: flex; position: fixed; right: 0; top: 64px; bottom: 0; z-index: 100; box-shadow: var(--shadow-lift); }
   }
@@ -1880,6 +1985,23 @@
       color: var(--text);
     }
     .toast { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); z-index: 1400; }
+    .cs-filter-sort-bar {
+      gap: 10px;
+    }
+    .cs-filter-pills {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      max-width: 100%;
+      scrollbar-width: none;
+      padding-bottom: 2px;
+    }
+    .cs-filter-pills::-webkit-scrollbar {
+      display: none;
+    }
+    .cs-sort-wrap {
+      width: 100%;
+      justify-content: space-between;
+    }
 
     .cs-mobile-bottom-nav {
       display: flex;
@@ -2424,18 +2546,32 @@
         <span class="cs-nav-badge" id="count-trash">0</span>
       </div>
 
-      <!-- Profile Card & Logout at bottom of sidebar -->
-      <div style="display:flex; align-items:center; gap:8px; margin-top:auto; padding-top:14px;">
-        <div class="profile-card clickable" onclick="openProfileModal()" title="Edit Account & Profile" style="flex:1; margin:0;">
-          <div class="avatar" id="avatar-initials">Y</div>
-          <div class="profile-meta">
-            <div class="profile-name" id="profile-name">User</div>
-            <div class="profile-sub"><span id="profile-filecount">0</span> files</div>
+      <div style="margin-top:auto; padding-top:14px; display:flex; flex-direction:column; gap:10px;">
+        <!-- Storage Usage Widget -->
+        <div class="cs-storage-card" id="cs-storage-card">
+          <div class="cs-storage-header">
+            <strong id="storage-used-text">0 B</strong>
+            <span>of 1 GB used</span>
           </div>
+          <div class="cs-storage-bar">
+            <div class="cs-storage-bar-fill" id="storage-bar-fill" style="width:0%;"></div>
+          </div>
+          <div class="cs-storage-sub">All files encrypted with AES-256</div>
         </div>
-        <button type="button" class="nav-action-icon-btn" onclick="lockVault()" title="Log Out & Lock Vault" style="color:var(--bad); width:38px; height:38px; flex-shrink:0;">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-        </button>
+
+        <!-- Profile Card & Logout at bottom of sidebar -->
+        <div style="display:flex; align-items:center; gap:8px;">
+          <div class="profile-card clickable" onclick="openProfileModal()" title="Edit Account & Profile" style="flex:1; margin:0;">
+            <div class="avatar" id="avatar-initials">Y</div>
+            <div class="profile-meta">
+              <div class="profile-name" id="profile-name">User</div>
+              <div class="profile-sub"><span id="profile-filecount">0</span> files</div>
+            </div>
+          </div>
+          <button type="button" class="nav-action-icon-btn" onclick="lockVault()" title="Log Out & Lock Vault" style="color:var(--bad); width:38px; height:38px; flex-shrink:0;">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          </button>
+        </div>
       </div>
     </aside>
 
@@ -2459,6 +2595,9 @@
           </button>
           <button class="cs-view-btn" id="btn-view-grid" onclick="setViewMode('grid')" title="Grid Cards View">
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1" stroke="currentColor" stroke-width="1.4"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1" stroke="currentColor" stroke-width="1.4"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1" stroke="currentColor" stroke-width="1.4"/><rect x="9" y="9" width="4.5" height="4.5" rx="1" stroke="currentColor" stroke-width="1.4"/></svg>
+          </button>
+          <button class="cs-view-btn active cs-desktop-only-btn" id="btn-toggle-inspector" onclick="toggleInspector()" title="Toggle Details Inspector Panel">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><rect x="2" y="2.5" width="12" height="11" rx="1.5" stroke="currentColor" stroke-width="1.4"/><path d="M10 2.5V13.5" stroke="currentColor" stroke-width="1.4"/></svg>
           </button>
         </div>
       </div>
@@ -2485,6 +2624,27 @@
         </button>
       </div>
       <div class="cs-quick-folders" id="cs-quick-folders-container"></div>
+
+      <!-- File Type Filter Pills & Sort Controls -->
+      <div class="cs-filter-sort-bar" id="cs-filter-sort-bar">
+        <div class="cs-filter-pills" role="group" aria-label="Filter by file type">
+          <button type="button" class="cs-filter-pill active" data-type="all" onclick="setFileTypeFilter('all')">All types</button>
+          <button type="button" class="cs-filter-pill" data-type="images" onclick="setFileTypeFilter('images')">Images</button>
+          <button type="button" class="cs-filter-pill" data-type="documents" onclick="setFileTypeFilter('documents')">Documents</button>
+          <button type="button" class="cs-filter-pill" data-type="videos" onclick="setFileTypeFilter('videos')">Videos</button>
+        </div>
+        <div class="cs-sort-wrap">
+          <label for="cs-sort-select" style="white-space:nowrap;">Sort by</label>
+          <select id="cs-sort-select" class="cs-sort-select" onchange="setSortBy(this.value)" aria-label="Sort files">
+            <option value="newest">Date: Newest</option>
+            <option value="oldest">Date: Oldest</option>
+            <option value="name_asc">Name: A – Z</option>
+            <option value="name_desc">Name: Z – A</option>
+            <option value="size_desc">Size: Largest</option>
+            <option value="size_asc">Size: Smallest</option>
+          </select>
+        </div>
+      </div>
 
       <!-- Main File Container: Table & Grid -->
       <div id="cs-table-container" class="cs-table-card">
@@ -2514,7 +2674,7 @@
           <button class="cs-tab-pill active" id="tab-insp-details" onclick="switchInspectorTab('details')">Details</button>
           <button class="cs-tab-pill" id="tab-insp-activity" onclick="switchInspectorTab('activity')">Activity</button>
         </div>
-        <button class="icon-btn" onclick="closeInspector()" style="width:28px; height:28px;">
+        <button type="button" class="icon-btn" onclick="closeInspector()" title="Close Details Panel" aria-label="Close Details Panel" style="width:28px; height:28px;">
           <svg width="12" height="12" viewBox="0 0 14 14" fill="none"><path d="M2 2L12 12M12 2L2 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
         </button>
       </div>
@@ -3463,6 +3623,8 @@ let currentUser = null;
 let state = {
   category: '__all__',
   status: '__all__',
+  fileType: 'all',
+  sortBy: 'newest',
   docs: [],
   trash: [],
   editingId: null,
@@ -4579,22 +4741,6 @@ function setViewMode(mode){
   render();
 }
 
-function selectDoc(docId){
-  currentSelectedDocId = docId;
-  state.detailId = docId;
-  const doc = getActiveDoc(docId);
-  updateInspector(doc);
-  document.querySelectorAll('#doc-table-body tr').forEach(tr => {
-    tr.classList.toggle('selected', tr.getAttribute('data-id') === docId);
-  });
-  document.querySelectorAll('#doc-grid .cs-grid-card').forEach(c => {
-    c.classList.toggle('selected', c.getAttribute('data-id') === docId);
-  });
-  if (window.innerWidth <= 1100) {
-    openDetail(docId);
-  }
-}
-
 function getFileTypeMeta(doc){
   if(!doc) return { type: 'file', label: 'FILE', color: 'var(--primary)', bg: 'rgba(59, 130, 246, 0.12)' };
   const ext = (doc.fileName || doc.name || '').split('.').pop().toLowerCase();
@@ -4717,6 +4863,93 @@ function updateInspector(doc){
   if(notes) notes.textContent = doc.notes || 'No description notes provided.';
 }
 
+const VAULT_STORAGE_QUOTA_BYTES = 1024 * 1024 * 1024; // 1 GB
+
+function getDocSizeBytes(doc){
+  if(!doc) return 0;
+  if(typeof doc.fileSize === 'number' && doc.fileSize > 0) return doc.fileSize;
+  const fileUrl = doc.fileDataUrl || doc.dataUrl;
+  if(fileUrl) return Math.round(fileUrl.length * 0.75);
+  return 0;
+}
+
+function formatStorageBytes(bytes){
+  if(!bytes || bytes <= 0) return '0 B';
+  if(bytes < 1024) return bytes + ' B';
+  if(bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+  if(bytes < 1073741824) return (bytes / 1048576).toFixed(1) + ' MB';
+  return (bytes / 1073741824).toFixed(2) + ' GB';
+}
+
+function updateStorageWidget(){
+  const usedEl = document.getElementById('storage-used-text');
+  const fillEl = document.getElementById('storage-bar-fill');
+  if(!usedEl && !fillEl) return;
+  const allItems = [...(state.docs || []), ...(state.trash || [])];
+  const totalBytes = allItems.reduce((sum, d) => sum + getDocSizeBytes(d), 0);
+  if(usedEl) usedEl.textContent = formatStorageBytes(totalBytes);
+  if(fillEl){
+    const pct = totalBytes > 0 ? Math.min(100, (totalBytes / VAULT_STORAGE_QUOTA_BYTES) * 100) : 0;
+    fillEl.style.width = pct === 0 ? '0%' : ('max(3px, ' + pct.toFixed(2) + '%)');
+    if(pct >= 90){
+      fillEl.style.background = 'var(--bad)';
+    } else if(pct >= 75){
+      fillEl.style.background = 'var(--warn)';
+    } else {
+      fillEl.style.background = 'linear-gradient(90deg, #F97316, #EA580C)';
+    }
+  }
+}
+
+function getDocTypeCategory(doc){
+  const meta = getFileTypeMeta(doc);
+  if(meta.type === 'img') return 'images';
+  if(meta.type === 'video' || isVideoDoc(doc)) return 'videos';
+  return 'documents';
+}
+
+function setFileTypeFilter(type){
+  state.fileType = type || 'all';
+  document.querySelectorAll('.cs-filter-pill[data-type]').forEach(btn => {
+    btn.classList.toggle('active', btn.getAttribute('data-type') === state.fileType);
+  });
+  render();
+}
+
+function setSortBy(sortVal){
+  state.sortBy = sortVal || 'newest';
+  const sel = document.getElementById('cs-sort-select');
+  if(sel && sel.value !== state.sortBy) sel.value = state.sortBy;
+  render();
+}
+
+function sortDocsList(list, sortBy){
+  const copy = [...list];
+  const getTime = d => {
+    const t = Date.parse(d.updatedAt || d.addedAt || '');
+    return Number.isFinite(t) ? t : 0;
+  };
+  const getName = d => (d.name || d.fileName || d.title || '').toLowerCase();
+  copy.sort((a, b) => {
+    switch(sortBy){
+      case 'oldest':
+        return getTime(a) - getTime(b);
+      case 'name_asc':
+        return getName(a).localeCompare(getName(b));
+      case 'name_desc':
+        return getName(b).localeCompare(getName(a));
+      case 'size_desc':
+        return getDocSizeBytes(b) - getDocSizeBytes(a);
+      case 'size_asc':
+        return getDocSizeBytes(a) - getDocSizeBytes(b);
+      case 'newest':
+      default:
+        return getTime(b) - getTime(a);
+    }
+  });
+  return copy;
+}
+
 function formatDocSize(doc){
   if(doc.fileSize) {
     const bytes = doc.fileSize;
@@ -4746,14 +4979,64 @@ function getActiveDoc(preferredId){
   return (state.docs && state.docs[0]) ? state.docs[0] : null;
 }
 
-function closeInspector(){
+function updateInspectorToggleBtn(){
   const insp = document.getElementById('cs-right-inspector') || document.querySelector('.cs-inspector');
-  if(insp) insp.classList.remove('show-mobile');
+  const btn = document.getElementById('btn-toggle-inspector');
+  if(btn && insp){
+    btn.classList.toggle('active', !insp.classList.contains('is-collapsed'));
+  }
+}
+
+function closeInspector(mobileOnly){
+  const insp = document.getElementById('cs-right-inspector') || document.querySelector('.cs-inspector');
+  if(!insp) return;
+  insp.classList.remove('show-mobile');
+  const vid = insp.querySelector('video');
+  if(vid){ try{ vid.pause(); }catch(e){} }
+  if(!mobileOnly){
+    insp.classList.add('is-collapsed');
+    currentSelectedDocId = null;
+    state.detailId = null;
+    document.querySelectorAll('#doc-table-body tr.selected, #doc-grid .cs-grid-card.selected').forEach(el => {
+      el.classList.remove('selected');
+    });
+    updateInspectorToggleBtn();
+  }
+}
+
+function openInspector(){
+  const insp = document.getElementById('cs-right-inspector') || document.querySelector('.cs-inspector');
+  if(!insp) return;
+  insp.classList.remove('is-collapsed');
+  updateInspectorToggleBtn();
+  if(!currentSelectedDocId && state.docs && state.docs.length > 0){
+    const doc = getActiveDoc();
+    if(doc){
+      currentSelectedDocId = doc.id;
+      state.detailId = doc.id;
+      updateInspector(doc);
+    }
+  }
+}
+
+function toggleInspector(){
+  const insp = document.getElementById('cs-right-inspector') || document.querySelector('.cs-inspector');
+  if(!insp) return;
+  if(insp.classList.contains('is-collapsed')){
+    openInspector();
+  } else {
+    closeInspector();
+  }
 }
 
 function selectDoc(docId){
   currentSelectedDocId = docId;
   state.detailId = docId;
+  const insp = document.getElementById('cs-right-inspector') || document.querySelector('.cs-inspector');
+  if(insp && window.innerWidth > 1100){
+    insp.classList.remove('is-collapsed');
+    updateInspectorToggleBtn();
+  }
   const doc = getActiveDoc(docId);
   updateInspector(doc);
   document.querySelectorAll('#doc-table-body tr').forEach(tr => {
@@ -4774,7 +5057,7 @@ function editDoc(id){
     return;
   }
   closeDetailModal();
-  closeInspector();
+  closeInspector(true);
   openEditModal(doc);
 }
 
@@ -4823,7 +5106,7 @@ async function deleteDoc(id){
     if(currentSelectedDocId === docId) currentSelectedDocId = state.trash[0] ? state.trash[0].id : null;
     if(state.detailId === docId) state.detailId = null;
     closeDetailModal();
-    closeInspector();
+    closeInspector(true);
     render();
     showToast('Permanently deleted from Trash');
     const cloudCfg = getCloudConfig();
@@ -4846,7 +5129,7 @@ async function deleteDoc(id){
   if(state.detailId === docId) state.detailId = null;
 
   closeDetailModal();
-  closeInspector();
+  closeInspector(true);
   render();
   showToast('Moved "' + docName + '" to Trash');
 
@@ -4926,6 +5209,8 @@ const dbSaveDoc = typeof dbPutDoc !== 'undefined' ? dbPutDoc : function(){};
 
 
 function render(){
+  updateStorageWidget();
+
   const searchInput = document.getElementById('search-input');
   const q = searchInput ? searchInput.value.trim().toLowerCase() : '';
   const isTrashView = state.category === '__trash__';
@@ -4933,18 +5218,27 @@ function render(){
 
   const activeList = isTrashView ? (state.trash || []) : state.docs;
 
-  const filtered = activeList.filter(d => {
-    if(isTrashView) return true;
-    if(isStarredView) return !!d.starred;
-    if(state.category !== '__all__' && d.category !== state.category) return false;
-    const st = computeStatus(d);
-    if(state.status !== '__all__' && st !== state.status) return false;
+  const filteredRaw = activeList.filter(d => {
+    if(!isTrashView){
+      if(isStarredView){
+        if(!d.starred) return false;
+      } else {
+        if(state.category !== '__all__' && d.category !== state.category) return false;
+        const st = computeStatus(d);
+        if(state.status !== '__all__' && st !== state.status) return false;
+      }
+    }
+    if(state.fileType && state.fileType !== 'all' && getDocTypeCategory(d) !== state.fileType){
+      return false;
+    }
     if(q){
-      const hay = ((d.name || '') + ' ' + getCatLabel(d.category) + ' ' + (d.notes || '')).toLowerCase();
+      const hay = ((d.name || '') + ' ' + (d.fileName || '') + ' ' + getCatLabel(d.category) + ' ' + (d.notes || '')).toLowerCase();
       if(!hay.includes(q)) return false;
     }
     return true;
   });
+
+  const filtered = sortDocsList(filteredRaw, state.sortBy || 'newest');
 
   const counts = {};
   CATEGORIES.forEach(c => counts[c.id] = 0);
@@ -5023,8 +5317,10 @@ function render(){
     if(grid) grid.style.display = 'none';
     if(empty){
       empty.style.display = 'flex';
-      if(isTrashView){
+      if(isTrashView && state.fileType === 'all' && !q){
         empty.innerHTML = '<div style="width:48px; height:48px; border-radius:12px; background:var(--surface-3); display:inline-flex; align-items:center; justify-content:center; color:var(--text-faint); margin:0 auto 12px auto;"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M3 6H21M19 6V20C19 21.1 18.1 22 17 22H7C5.9 22 5 21.1 5 20V6M8 6V4C8 2.9 8.9 2 10 2H14C15.1 2 16 2.9 16 4V6" stroke="currentColor" stroke-width="1.8"/></svg></div><h3 style="margin:0 0 6px 0; font-size:16px;">Trash is empty</h3><p style="margin:0 0 16px 0; font-size:13px; color:var(--text-dim);">Deleted files will appear here and can be restored anytime.</p><button class="btn btn-primary" onclick="setCategory(\'__all__\')">Back to Files</button>';
+      } else if(state.fileType && state.fileType !== 'all'){
+        empty.innerHTML = '<div style="width:48px; height:48px; border-radius:12px; background:var(--surface-3); display:inline-flex; align-items:center; justify-content:center; color:var(--text-faint); margin:0 auto 12px auto;"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M14 2H6C4.9 2 4 2.9 4 4V20C4 21.1 4.9 22 6 22H18C19.1 22 20 21.1 20 20V8L14 2Z" stroke="currentColor" stroke-width="1.8"/><path d="M14 2V8H20" stroke="currentColor" stroke-width="1.8"/></svg></div><h3 style="margin:0 0 6px 0; font-size:16px;">No ' + escapeHtml(state.fileType) + ' found</h3><p style="margin:0 0 16px 0; font-size:13px; color:var(--text-dim);">No matching files in this folder for the selected filter.</p><button class="btn btn-primary" onclick="setFileTypeFilter(\'all\')">Show all types</button>';
       } else {
         empty.innerHTML = '<div style="width:48px; height:48px; border-radius:12px; background:var(--surface-3); display:inline-flex; align-items:center; justify-content:center; color:var(--text-faint); margin:0 auto 12px auto;"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M14 2H6C4.9 2 4 2.9 4 4V20C4 21.1 4.9 22 6 22H18C19.1 22 20 21.1 20 20V8L14 2Z" stroke="currentColor" stroke-width="1.8"/><path d="M14 2V8H20" stroke="currentColor" stroke-width="1.8"/></svg></div><h3 style="margin:0 0 6px 0; font-size:16px;">No documents found</h3><p style="margin:0 0 16px 0; font-size:13px; color:var(--text-dim);">Add your first document or drag and drop a file into the upload zone above.</p><button class="btn btn-primary" onclick="openAddModal()">+ Add Document</button>';
       }
@@ -5165,12 +5461,17 @@ function render(){
       if(grid) grid.style.display = 'grid';
     }
 
-    // Update active document in inspector
-    if(!currentSelectedDocId || !filtered.some(d => d.id === currentSelectedDocId)){
-      currentSelectedDocId = filtered[0].id;
+    // Update active document in inspector (unless user closed it)
+    const inspEl = document.getElementById('cs-right-inspector');
+    const isInspCollapsed = inspEl && inspEl.classList.contains('is-collapsed');
+    if(!isInspCollapsed){
+      if(!currentSelectedDocId || !filtered.some(d => d.id === currentSelectedDocId)){
+        currentSelectedDocId = filtered[0].id;
+      }
+      const selDoc = getActiveDoc(currentSelectedDocId);
+      updateInspector(selDoc);
     }
-    const selDoc = getActiveDoc(currentSelectedDocId);
-    updateInspector(selDoc);
+    updateInspectorToggleBtn();
   }
 }
 
