@@ -1853,27 +1853,22 @@
     gap: 5px;
   }
 
-  /* 3-Column Visual Gallery Grid (Design 6) */
+  /* Responsive Visual Gallery Grid (Compact Cards) */
   .cs-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 14px;
-  }
-  @media (max-width: 1280px) {
-    .cs-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
+    grid-template-columns: repeat(auto-fill, minmax(188px, 1fr));
+    gap: 12px;
   }
   .cs-grid-card {
     background: var(--surface-2);
     border: 1px solid var(--border);
-    border-radius: 13px;
-    padding: 10px;
+    border-radius: 11px;
+    padding: 8px;
     cursor: pointer;
     transition: border-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 7px;
     position: relative;
   }
   .cs-grid-card:hover {
@@ -1890,7 +1885,7 @@
     position: relative;
     width: 100%;
     aspect-ratio: 16 / 10;
-    border-radius: 9px;
+    border-radius: 8px;
     overflow: hidden;
     background: var(--bg);
     border: 1px solid var(--border-soft);
@@ -1970,7 +1965,7 @@
     padding: 0 2px 2px 2px;
   }
   .cs-grid-title {
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 600;
     color: var(--text);
     white-space: nowrap;
@@ -1978,9 +1973,28 @@
     text-overflow: ellipsis;
   }
   .cs-grid-size {
-    font-size: 11.5px;
+    font-size: 11px;
     color: var(--text-dim);
     margin-top: 2px;
+  }
+  .cs-pdf-pages-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    overflow-y: auto;
+    padding: 12px;
+    background: #141821;
+    border-radius: 8px;
+  }
+  .cs-pdf-page-canvas {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    background: #FFFFFF;
+    border-radius: 4px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
   }
 
   /* Right Details Inspector Panel */
@@ -2050,7 +2064,7 @@
   }
   .cs-preview-box {
     width: 100%;
-    height: 196px;
+    height: 156px;
     border-radius: 12px;
     background: var(--surface-2);
     border: 1px solid var(--border);
@@ -2058,7 +2072,7 @@
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    margin-bottom: 16px;
+    margin-bottom: 12px;
     position: relative;
     box-shadow: var(--shadow-sm);
   }
@@ -2161,14 +2175,10 @@
       gap: 10px;
     }
     .cs-filter-pills {
-      flex-wrap: nowrap;
-      overflow-x: auto;
+      flex-wrap: wrap;
+      overflow-x: visible;
       max-width: 100%;
-      scrollbar-width: none;
-      padding-bottom: 2px;
-    }
-    .cs-filter-pills::-webkit-scrollbar {
-      display: none;
+      gap: 6px;
     }
     .cs-sort-wrap {
       width: 100%;
@@ -2390,17 +2400,18 @@
       font-size: 18px;
     }
     .cs-quick-folders {
-      flex-wrap: nowrap;
-      overflow-x: auto;
-      scrollbar-width: none;
-      padding-bottom: 4px;
-    }
-    .cs-quick-folders::-webkit-scrollbar {
-      display: none;
+      display: flex !important;
+      flex-wrap: wrap !important;
+      overflow-x: visible !important;
+      gap: 6px !important;
+      margin-bottom: 12px !important;
     }
     .cs-folder-card {
       flex-shrink: 0;
-      padding: 6px 10px;
+      padding: 6px 9px !important;
+      font-size: 12px !important;
+      gap: 6px !important;
+      border-radius: 8px !important;
     }
   }
   @media (max-width: 400px) {
@@ -5019,7 +5030,7 @@ function updateInspector(doc){
     if(oldVid){ try{ oldVid.pause(); oldVid.removeAttribute('src'); oldVid.load(); }catch(e){} }
 
     const fileUrl = doc.fileDataUrl || doc.dataUrl;
-    const isDocPdf = fileUrl && ((doc.fileType === 'application/pdf') || fileUrl.startsWith('data:application/pdf') || (doc.fileName && doc.fileName.toLowerCase().endsWith('.pdf')));
+    const isDocPdf = isPdfDoc(doc);
     const isDocVideo = isVideoDoc(doc);
     const pdfThumb = doc.pdfThumbnail || pdfThumbCache.get(doc.id);
     const vidThumb = doc.videoThumbnail || (typeof videoThumbCache !== 'undefined' && videoThumbCache.get(doc.id));
@@ -5038,7 +5049,7 @@ function updateInspector(doc){
       '</div>';
       if(!vidThumb) getVideoThumbnailUrl(doc);
     } else if(isDocPdf && pdfThumb){
-      box.innerHTML = '<img src="' + pdfThumb + '" decoding="async" style="width:100%; height:100%; object-fit:cover; border-radius:var(--radius-m);">';
+      box.innerHTML = '<img src="' + pdfThumb + '" decoding="async" style="width:100%; height:100%; object-fit:contain; padding:6px; background:var(--bg); border-radius:var(--radius-m);">';
     } else if(isDocPdf){
       box.innerHTML = '<div style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; width:100%; height:100%; background:radial-gradient(circle at 50% 35%, ' + fMeta.bg + ', transparent 70%);"><div style="width:52px; height:52px; border-radius:14px; background:' + fMeta.bg + '; border:1.5px solid ' + fMeta.color + '40; display:flex; align-items:center; justify-content:center; color:' + fMeta.color + '; box-shadow:0 6px 18px ' + fMeta.color + '25;"><span style="font-size:13px; font-weight:800; font-family:\'Plus Jakarta Sans\',sans-serif; letter-spacing:0.5px;">' + fMeta.label + '</span></div><span style="font-size:12.5px; font-weight:600; color:var(--text); max-width:85%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + escapeHtml(doc.fileName || doc.name || 'Document') + '</span></div>';
       getPdfThumbnailUrl(doc);
@@ -5545,7 +5556,7 @@ function render(){
           '<td>' +
             '<div class="cs-file-cell">' +
               (function(){
-                const isPdf = fileUrl && ((d.fileType === 'application/pdf') || fileUrl.startsWith('data:application/pdf') || (d.fileName && d.fileName.toLowerCase().endsWith('.pdf')));
+                const isPdf = isPdfDoc(d);
                 const isVid = isVideoDoc(d);
                 const pdfThumb = d.pdfThumbnail || pdfThumbCache.get(d.id);
                 const vidThumb = d.videoThumbnail || (typeof videoThumbCache !== 'undefined' && videoThumbCache.get(d.id));
@@ -5610,7 +5621,7 @@ function render(){
         const fileUrl = d.fileDataUrl || d.dataUrl;
         const isImg = fileUrl && ((d.fileType && d.fileType.startsWith('image/')) || fileUrl.startsWith('data:image/'));
         const fMeta = getFileTypeMeta(d);
-        const isPdf = fileUrl && ((d.fileType === 'application/pdf') || fileUrl.startsWith('data:application/pdf') || (d.fileName && d.fileName.toLowerCase().endsWith('.pdf')));
+        const isPdf = isPdfDoc(d);
         const isVid = isVideoDoc(d);
         const pdfThumb = d.pdfThumbnail || pdfThumbCache.get(d.id);
         const vidThumb = d.videoThumbnail || (typeof videoThumbCache !== 'undefined' && videoThumbCache.get(d.id));
@@ -5906,7 +5917,7 @@ function openDetail(id){
     if(viewBtn) viewBtn.style.display='inline-flex';
 
     const isImg = (doc.fileType && doc.fileType.startsWith('image/')) || fileUrl.startsWith('data:image/');
-    const isPdf = (doc.fileType === 'application/pdf') || fileUrl.startsWith('data:application/pdf') || (doc.fileName && doc.fileName.toLowerCase().endsWith('.pdf'));
+    const isPdf = isPdfDoc(doc);
     const isVideo = isVideoDoc(doc);
 
     if(isImg){
@@ -5920,12 +5931,13 @@ function openDetail(id){
     } else if(isPdf){
       fileBox.innerHTML = `
         <div style="width:100%; display:flex; flex-direction:column; padding:4px 0;">
-          <iframe src="${fileUrl}#toolbar=1" style="width:100%; height:320px; border:1px solid var(--border); border-radius:8px; background:#fff;"></iframe>
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;">
+          <div id="detail-pdf-mount" class="cs-pdf-pages-wrap" style="width:100%; height:320px; justify-content:center; color:var(--text-dim); font-size:13px;">Loading PDF preview...</div>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; gap:8px; flex-wrap:wrap;">
             <span style="font-size:12px; color:var(--text-faint);">📄 PDF Document Preview</span>
             <button class="btn btn-ghost" style="font-size:12px; padding:4px 10px;" onclick="openFullscreenPreview()">⛶ Fullscreen PDF</button>
           </div>
         </div>`;
+      renderPdfViewer(document.getElementById('detail-pdf-mount'), doc, false);
     } else if(isVideo){
       fileBox.innerHTML = `
         <div style="width:100%; display:flex; flex-direction:column; align-items:center; padding:4px 0;">
@@ -5982,7 +5994,7 @@ function openFullscreenPreview(id){
   if(titleEl) titleEl.textContent = doc.name || doc.title || 'Document Preview';
   
   const isImg = fileUrl && ((doc.fileType && doc.fileType.startsWith('image/')) || fileUrl.startsWith('data:image/'));
-  const isPdf = fileUrl && ((doc.fileType === 'application/pdf') || fileUrl.startsWith('data:application/pdf') || (doc.fileName && doc.fileName.toLowerCase().endsWith('.pdf')));
+  const isPdf = isPdfDoc(doc);
   const isVideo = isVideoDoc(doc);
   const isText = fileUrl && ((doc.fileType && doc.fileType.startsWith('text/')) || fileUrl.startsWith('data:text/'));
 
@@ -5995,11 +6007,23 @@ function openFullscreenPreview(id){
       bodyEl.innerHTML = '<img src="' + fileUrl + '" alt="' + docName + '" style="max-width:100%; max-height:100%; object-fit:contain; border-radius:8px; box-shadow:0 8px 30px rgba(0,0,0,0.6);">';
     } else if(isPdf){
       if(iconEl) iconEl.innerHTML = (typeof ICONS !== 'undefined' && ICONS.pdf) ? ICONS.pdf : '📄';
+      const pdfBlobUrl = getPdfBlobUrl(doc);
       bodyEl.innerHTML = `
-        <div style="width:100%; height:100%; display:flex; flex-direction:column; position:relative; background:#1e293b; border-radius:8px; overflow:hidden;">
-          <iframe id="pdf-preview-frame" src="${fileUrl}#view=FitH&toolbar=1" style="width:100%; height:100%; border:none; background:#ffffff;"></iframe>
+        <div style="width:100%; height:100%; display:flex; flex-direction:column; background:#141821; border-radius:8px; overflow:hidden; border:1px solid var(--border);">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 14px; background:var(--surface-2); border-bottom:1px solid var(--border); flex-shrink:0; flex-wrap:wrap;">
+            <span id="pdf-page-info" style="font-size:12.5px; color:var(--text-dim); font-weight:500;">Loading PDF...</span>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <button type="button" class="btn btn-ghost" onclick="changePdfPreviewZoom('${doc.id}', -0.25)" style="padding:4px 10px; font-size:12px;" title="Zoom out">−</button>
+              <span id="pdf-zoom-label" style="font-size:12px; min-width:44px; text-align:center; color:var(--text); font-weight:600;">100%</span>
+              <button type="button" class="btn btn-ghost" onclick="changePdfPreviewZoom('${doc.id}', 0.25)" style="padding:4px 10px; font-size:12px;" title="Zoom in">+</button>
+              ${pdfBlobUrl ? `<a href="${pdfBlobUrl}" target="_blank" rel="noopener" class="btn btn-ghost" style="padding:4px 10px; font-size:12px; text-decoration:none;">↗ Open Tab</a>` : ''}
+            </div>
+          </div>
+          <div id="lightbox-pdf-mount" class="cs-pdf-pages-wrap" style="flex:1; min-height:0; border-radius:0;">Loading PDF preview...</div>
         </div>
       `;
+      currentPdfZoom = 1.0;
+      renderPdfViewer(document.getElementById('lightbox-pdf-mount'), doc, true, currentPdfZoom);
     } else if(isVideo){
       if(iconEl) iconEl.innerHTML = '🎬';
       bodyEl.innerHTML = '<div id="lightbox-video-mount" style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; color:var(--text-dim); font-size:14px;">Preparing video player...</div>';
@@ -7529,9 +7553,81 @@ function renderInspectorActivity(){
 
 
 
-/* ================= DYNAMIC PDF THUMBNAIL ENGINE ================= */
+/* ================= DYNAMIC PDF ENGINE (THUMBNAILS & CANVAS VIEWER) ================= */
 const pdfThumbCache = new Map();
 const pdfThumbPending = new Map();
+const pdfBlobUrlCache = new Map();
+let currentPdfZoom = 1.0;
+let pdfjsLoadRetryScheduled = false;
+let pdfjsRetryAttempts = 0;
+
+function isPdfDoc(doc){
+  if(!doc) return false;
+  const fileUrl = doc.fileDataUrl || doc.dataUrl || '';
+  if(!fileUrl) return false;
+  const mime = (doc.fileType || '').toLowerCase();
+  const fname = ((doc.fileName || '') + ' ' + (doc.name || '') + ' ' + (doc.title || '')).toLowerCase();
+  if(mime === 'application/pdf' || mime.includes('/pdf')) return true;
+  if(fileUrl.startsWith('data:application/pdf')) return true;
+  if(/\.pdf(\b|$)/i.test(fname)) return true;
+  const commaIdx = fileUrl.indexOf(';base64,');
+  if(commaIdx > 0){
+    const headB64 = fileUrl.slice(commaIdx + 8, commaIdx + 24);
+    if(headB64.startsWith('JVBERi')) return true; // '%PDF' magic bytes
+  }
+  return false;
+}
+
+function dataUrlToUint8Array(dataUrl){
+  if(!dataUrl || typeof dataUrl !== 'string') return null;
+  const commaIdx = dataUrl.indexOf(',');
+  if(commaIdx < 0) return null;
+  const meta = dataUrl.slice(0, commaIdx);
+  const payload = dataUrl.slice(commaIdx + 1);
+  if(/;base64/i.test(meta)){
+    const cleanB64 = payload.replace(/\s+/g, '');
+    const binStr = atob(cleanB64);
+    const bytes = new Uint8Array(binStr.length);
+    for(let i = 0; i < binStr.length; i++){
+      bytes[i] = binStr.charCodeAt(i);
+    }
+    return bytes;
+  }
+  const decoded = decodeURIComponent(payload);
+  const bytes = new Uint8Array(decoded.length);
+  for(let i = 0; i < decoded.length; i++){
+    bytes[i] = decoded.charCodeAt(i) & 0xff;
+  }
+  return bytes;
+}
+
+function getPdfBlobUrl(doc){
+  if(!doc) return null;
+  if(pdfBlobUrlCache.has(doc.id)) return pdfBlobUrlCache.get(doc.id);
+  const fileUrl = doc.fileDataUrl || doc.dataUrl;
+  if(!fileUrl) return null;
+  if(fileUrl.startsWith('blob:') || fileUrl.startsWith('http')) return fileUrl;
+  try {
+    const bytes = dataUrlToUint8Array(fileUrl);
+    if(!bytes) return null;
+    const blob = new Blob([bytes], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    pdfBlobUrlCache.set(doc.id, url);
+    return url;
+  } catch(e) {
+    return null;
+  }
+}
+
+async function openPdfJsDocument(fileUrl){
+  if(typeof pdfjsLib === 'undefined') throw new Error('PDF.js not loaded');
+  if(fileUrl.startsWith('data:')){
+    const bytes = dataUrlToUint8Array(fileUrl);
+    if(!bytes || bytes.length === 0) throw new Error('Invalid PDF data');
+    return await pdfjsLib.getDocument({ data: bytes }).promise;
+  }
+  return await pdfjsLib.getDocument(fileUrl).promise;
+}
 
 async function getPdfThumbnailUrl(doc){
   if(!doc) return null;
@@ -7540,27 +7636,35 @@ async function getPdfThumbnailUrl(doc){
   if(pdfThumbPending.has(doc.id)) return pdfThumbPending.get(doc.id);
 
   const fileUrl = doc.fileDataUrl || doc.dataUrl;
-  if(!fileUrl) return null;
+  if(!fileUrl || !isPdfDoc(doc)) return null;
 
-  const isPdf = (doc.fileType === 'application/pdf') || fileUrl.startsWith('data:application/pdf') || (doc.fileName && doc.fileName.toLowerCase().endsWith('.pdf'));
-  if(!isPdf) return null;
-
-  if(typeof pdfjsLib === 'undefined') return null;
+  if(typeof pdfjsLib === 'undefined'){
+    if(!pdfjsLoadRetryScheduled && pdfjsRetryAttempts < 6){
+      pdfjsLoadRetryScheduled = true;
+      pdfjsRetryAttempts++;
+      setTimeout(() => {
+        pdfjsLoadRetryScheduled = false;
+        if(typeof pdfjsLib !== 'undefined' && typeof render === 'function') render();
+      }, 650);
+    }
+    return null;
+  }
 
   const task = (async () => {
     try {
-      const loadingTask = pdfjsLib.getDocument(fileUrl);
-      const pdfDoc = await loadingTask.promise;
+      const pdfDoc = await openPdfJsDocument(fileUrl);
       const page = await pdfDoc.getPage(1);
 
-      const viewport = page.getViewport({ scale: 0.45 });
+      const viewport = page.getViewport({ scale: 0.6 });
       const canvas = document.createElement('canvas');
       const ctx = canvas.getContext('2d');
       canvas.width = viewport.width;
       canvas.height = viewport.height;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
 
       await page.render({ canvasContext: ctx, viewport: viewport }).promise;
-      const thumbDataUrl = canvas.toDataURL('image/jpeg', 0.78);
+      const thumbDataUrl = canvas.toDataURL('image/jpeg', 0.82);
 
       pdfThumbCache.set(doc.id, thumbDataUrl);
       doc.pdfThumbnail = thumbDataUrl;
@@ -7581,13 +7685,13 @@ async function getPdfThumbnailUrl(doc){
       if(currentSelectedDocId === doc.id){
         const box = document.getElementById('insp-preview-box');
         if(box && !box.querySelector('img')){
-          box.innerHTML = '<img src="' + thumbDataUrl + '" decoding="async" style="width:100%; height:100%; object-fit:cover; border-radius:var(--radius-m);">';
+          box.innerHTML = '<img src="' + thumbDataUrl + '" decoding="async" style="width:100%; height:100%; object-fit:contain; padding:6px; background:var(--bg); border-radius:var(--radius-m);">';
         }
       }
 
       return thumbDataUrl;
     } catch(err) {
-      console.warn('PDF thumbnail generation failed for ' + doc.name + ':', err);
+      console.warn('PDF thumbnail generation failed for ' + (doc.name || doc.fileName) + ':', err);
       return null;
     } finally {
       pdfThumbPending.delete(doc.id);
@@ -7596,6 +7700,98 @@ async function getPdfThumbnailUrl(doc){
 
   pdfThumbPending.set(doc.id, task);
   return task;
+}
+
+async function renderPdfViewer(mountEl, doc, isFullscreen, zoomScale){
+  if(!mountEl || !doc) return;
+  const fileUrl = doc.fileDataUrl || doc.dataUrl;
+  if(!fileUrl){
+    mountEl.innerHTML = '<div style="padding:24px; color:var(--text-dim); text-align:center;">No PDF file data found.</div>';
+    return;
+  }
+
+  const infoEl = isFullscreen ? document.getElementById('pdf-page-info') : null;
+  const zoomLbl = isFullscreen ? document.getElementById('pdf-zoom-label') : null;
+  const zoom = zoomScale || 1.0;
+  if(zoomLbl) zoomLbl.textContent = Math.round(zoom * 100) + '%';
+
+  const blobUrl = getPdfBlobUrl(doc);
+  if(typeof pdfjsLib === 'undefined'){
+    if(blobUrl){
+      mountEl.innerHTML = `<iframe src="${blobUrl}#toolbar=1" style="width:100%; height:100%; min-height:300px; border:none; border-radius:6px; background:#fff;"></iframe>`;
+      if(infoEl) infoEl.textContent = 'Native PDF Viewer';
+    } else {
+      mountEl.innerHTML = '<div style="padding:24px; text-align:center; color:var(--text-dim);">PDF viewer library is unavailable offline. <button class="btn btn-primary" style="margin-top:10px;" onclick="downloadCurrentDoc()">Download PDF</button></div>';
+    }
+    return;
+  }
+
+  mountEl.innerHTML = '<div style="padding:24px; color:var(--text-dim); text-align:center; font-size:13px;">Rendering PDF pages...</div>';
+
+  try {
+    const pdfDoc = await openPdfJsDocument(fileUrl);
+    if(!document.body.contains(mountEl)) return;
+
+    const total = pdfDoc.numPages || 1;
+    const maxRender = isFullscreen ? Math.min(total, 25) : Math.min(total, 3);
+    if(infoEl) infoEl.textContent = `${total} page${total !== 1 ? 's' : ''}${total > maxRender ? ' (showing first ' + maxRender + ')' : ''}`;
+
+    const containerWidth = Math.max(260, (mountEl.clientWidth || 600) - 28);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    mountEl.innerHTML = '';
+
+    for(let pageNum = 1; pageNum <= maxRender; pageNum++){
+      if(!document.body.contains(mountEl)) return;
+      const page = await pdfDoc.getPage(pageNum);
+      const baseVp = page.getViewport({ scale: 1 });
+      const fitScale = Math.min(containerWidth / baseVp.width, isFullscreen ? 2.2 : 1.5);
+      const cssScale = Math.max(0.4, fitScale * zoom);
+      const viewport = page.getViewport({ scale: cssScale * dpr });
+
+      const canvas = document.createElement('canvas');
+      canvas.className = 'cs-pdf-page-canvas';
+      canvas.width = Math.floor(viewport.width);
+      canvas.height = Math.floor(viewport.height);
+      canvas.style.width = Math.floor(viewport.width / dpr) + 'px';
+      canvas.style.maxWidth = '100%';
+      canvas.style.height = 'auto';
+
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      mountEl.appendChild(canvas);
+      await page.render({ canvasContext: ctx, viewport: viewport }).promise;
+    }
+
+    if(!isFullscreen && total > maxRender){
+      const note = document.createElement('div');
+      note.style.cssText = 'font-size:12px; color:var(--text-dim); padding:6px 12px;';
+      note.innerHTML = `Showing ${maxRender} of ${total} pages — <button type="button" class="btn btn-ghost" style="padding:3px 9px; font-size:11.5px; margin-left:6px;" onclick="openFullscreenPreview('${doc.id}')">Open Fullscreen</button>`;
+      mountEl.appendChild(note);
+    }
+  } catch(err) {
+    console.warn('PDF viewer render error:', err);
+    if(blobUrl){
+      mountEl.innerHTML = `<div style="width:100%; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:16px; color:var(--text-dim);">
+        <span>Inline canvas preview failed for this PDF.</span>
+        <div style="display:flex; gap:8px;">
+          <a href="${blobUrl}" target="_blank" rel="noopener" class="btn btn-primary" style="text-decoration:none;">Open PDF in New Tab</a>
+          <button type="button" class="btn btn-ghost" onclick="downloadCurrentDoc()">Download</button>
+        </div>
+      </div>`;
+    } else {
+      mountEl.innerHTML = '<div style="padding:24px; color:var(--bad); text-align:center;">Could not render PDF preview.</div>';
+    }
+  }
+}
+
+function changePdfPreviewZoom(docId, delta){
+  const doc = getActiveDoc(docId);
+  const mountEl = document.getElementById('lightbox-pdf-mount');
+  if(!doc || !mountEl) return;
+  currentPdfZoom = Math.max(0.5, Math.min(2.5, Number((currentPdfZoom + delta).toFixed(2))));
+  renderPdfViewer(mountEl, doc, true, currentPdfZoom);
 }
 
 /* ================= UNIVERSAL VIDEO BLOB PLAYER & THUMBNAIL ENGINE ================= */
