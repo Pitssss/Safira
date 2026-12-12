@@ -263,7 +263,16 @@
     display: none;
   }
   .qr-nav-btn {
-    min-height: 42px;
-    padding: 8px 10px;
+    min-height: 34px;
+    width: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+  .qr-server-row {
+    flex-direction: column;
+  }
+  .qr-svg-frame {
+    width: 190px;
+    height: 190px;
   }
 }
