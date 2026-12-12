@@ -5,6 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Safira — Send Files via QR</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4IiB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCIgZmlsbD0ibm9uZSI+CiAgPHJlY3Qgd2lkdGg9IjEyOCIgaGVpZ2h0PSIxMjgiIHJ4PSIyOCIgZmlsbD0iIzFEMkY4RiIvPgogIDxwYXRoIGQ9Ik0xMDIgMjJINDEuNUwxNyA0Ni41TDQxLjUgNzFINjRWNTdINDcuNUwzNyA0Ni41TDQ3LjUgMzZIMTAyVjIyWiIgZmlsbD0iI0YzRUZFNCIvPgogIDxwYXRoIGQ9Ik0yNiAxMDZIODYuNUwxMTEgODEuNUw4Ni41IDU3SDY0VjcxSDgwLjVMOTEgODEuNUw4MC41IDkySDI2VjEwNloiIGZpbGw9IiM4RUE2RkYiLz4KPC9zdmc+">
   <style>
     :root {
       --bg: #0A0D14;
@@ -57,12 +58,12 @@
       width: 36px;
       height: 36px;
       border-radius: 10px;
-      background: linear-gradient(135deg, #3B82F6, #4F46E5);
+      background: #1D2F8F;
+      overflow: hidden;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-weight: 800;
-      font-size: 16px;
+      flex-shrink: 0;
     }
 
     h1 {
@@ -260,7 +261,13 @@
 <body>
   <div class="card">
     <div class="brand">
-      <div class="brand-dot">S</div>
+      <div class="brand-dot">
+        <svg width="36" height="36" viewBox="0 0 128 128" fill="none">
+          <rect width="128" height="128" rx="28" fill="#1D2F8F"/>
+          <path d="M102 22H41.5L17 46.5L41.5 71H64V57H47.5L37 46.5L47.5 36H102V22Z" fill="#F3EFE4"/>
+          <path d="M26 106H86.5L111 81.5L86.5 57H64V71H80.5L91 81.5L80.5 92H26V106Z" fill="#8EA6FF"/>
+        </svg>
+      </div>
       <div>
         <h1>Safira Quick Share</h1>
         <p class="sub" id="device-label">Detecting device...</p>

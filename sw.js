@@ -1,10 +1,10 @@
 // Safira Service Worker — Network-First for App Shell, Auto-Upgrades Stale Tabs
-const CACHE_NAME = 'safira-vault-v5';
+const CACHE_NAME = 'safira-vault-v6';
 const STATIC_ASSETS = [
   './manifest.json',
-  './icon-192.png',
-  './icon-512.png',
-  './favicon.ico'
+  './icon-192.png?v=2',
+  './icon-512.png?v=2',
+  './favicon.ico?v=2'
 ];
 
 self.addEventListener('install', (event) => {
