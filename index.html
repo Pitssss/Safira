@@ -2678,7 +2678,7 @@
 </div>
 
 <!-- ============ DETAIL MODAL ============ -->
-<div class="overlay" id="detail-overlay" onclick="if(event.target===this) closeDetailModal()">
+<div class="overlay" id="detail-overlay" style="backdrop-filter:none; -webkit-backdrop-filter:none; background:rgba(5,8,16,0.84);" onclick="if(event.target===this) closeDetailModal()">
   <div class="modal">
     <div class="modal-head">
       <h2 id="detail-title">Document</h2>
@@ -2705,7 +2705,7 @@
 </div>
 
 <!-- ============ FULLSCREEN IN-APP FILE PREVIEW LIGHTBOX ============ -->
-<div class="overlay" id="preview-lightbox" style="z-index: 3000;" onclick="if(event.target===this) closeFullscreenPreview();">
+<div class="overlay" id="preview-lightbox" style="z-index: 3000; backdrop-filter:none; -webkit-backdrop-filter:none; background:rgba(5,8,16,0.92);" onclick="if(event.target===this) closeFullscreenPreview();">
   <div style="position:relative; width:94vw; max-width:1200px; height:88vh; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-l); display:flex; flex-direction:column; overflow:hidden; box-shadow:var(--shadow-lift);">
     <div style="padding:12px 20px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; background:var(--surface-2);">
       <div style="display:flex; align-items:center; gap:12px; overflow:hidden;">
@@ -4546,6 +4546,8 @@ function getFileTypeMeta(doc){
   return { type: 'file', label: ext ? ext.toUpperCase() : 'DOC', color: '#3B82F6', bg: 'rgba(59, 130, 246, 0.14)' };
 }
 
+let lastInspectorPreviewKey = null;
+
 function updateInspector(doc){
   if(typeof currentInspectorTab !== 'undefined' && currentInspectorTab === 'activity'){
     renderInspectorActivity();
@@ -4560,9 +4562,14 @@ function updateInspector(doc){
   const notes = document.getElementById('insp-notes');
 
   if(!doc){
+    lastInspectorPreviewKey = null;
     if(title) title.textContent = 'Select a document';
     if(date) date.textContent = 'No file selected';
-    if(box) box.innerHTML = '<div style="display:flex; flex-direction:column; align-items:center; gap:8px;"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" style="color:var(--text-faint);"><path d="M14 2H6C4.9 2 4 2.9 4 4V20C4 21.1 4.9 22 6 22H18C19.1 22 20 21.1 20 20V8L14 2Z" stroke="currentColor" stroke-width="1.5"/><path d="M14 2V8H20" stroke="currentColor" stroke-width="1.5"/></svg><span style="font-size:12px; color:var(--text-faint);">No file selected</span></div>';
+    if(box){
+      const oldVid = box.querySelector('video');
+      if(oldVid){ try{ oldVid.pause(); oldVid.removeAttribute('src'); oldVid.load(); }catch(e){} }
+      box.innerHTML = '<div style="display:flex; flex-direction:column; align-items:center; gap:8px;"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" style="color:var(--text-faint);"><path d="M14 2H6C4.9 2 4 2.9 4 4V20C4 21.1 4.9 22 6 22H18C19.1 22 20 21.1 20 20V8L14 2Z" stroke="currentColor" stroke-width="1.5"/><path d="M14 2V8H20" stroke="currentColor" stroke-width="1.5"/></svg><span style="font-size:12px; color:var(--text-faint);">No file selected</span></div>';
+    }
     if(tags) tags.innerHTML = '';
     if(type) type.textContent = '—';
     if(size) size.textContent = '—';
@@ -4589,7 +4596,12 @@ function updateInspector(doc){
   const fMeta = getFileTypeMeta(doc);
   const cat = (typeof CAT_MAP !== 'undefined' && CAT_MAP[doc.category]) ? CAT_MAP[doc.category] : { label: getCatLabel(doc.category), color: '#3B82F6' };
 
-  if(box){
+  const previewKey = doc.id + ':' + (doc.updatedAt || '');
+  if(box && lastInspectorPreviewKey !== previewKey){
+    lastInspectorPreviewKey = previewKey;
+    const oldVid = box.querySelector('video');
+    if(oldVid){ try{ oldVid.pause(); oldVid.removeAttribute('src'); oldVid.load(); }catch(e){} }
+
     const fileUrl = doc.fileDataUrl || doc.dataUrl;
     const isDocPdf = fileUrl && ((doc.fileType === 'application/pdf') || fileUrl.startsWith('data:application/pdf') || (doc.fileName && doc.fileName.toLowerCase().endsWith('.pdf')));
     const isDocVideo = isVideoDoc(doc);
@@ -4597,13 +4609,20 @@ function updateInspector(doc){
     const vidThumb = doc.videoThumbnail || (typeof videoThumbCache !== 'undefined' && videoThumbCache.get(doc.id));
 
     if(fileUrl && (doc.fileType && doc.fileType.startsWith('image/') || fileUrl.startsWith('data:image/'))){
-      box.innerHTML = '<img src="' + fileUrl + '" style="width:100%; height:100%; object-fit:cover; border-radius:var(--radius-m);">';
+      box.innerHTML = '<img src="' + fileUrl + '" decoding="async" style="width:100%; height:100%; object-fit:cover; border-radius:var(--radius-m);">';
     } else if(isDocVideo){
-      box.innerHTML = '<div id="insp-video-mount" onclick="event.stopPropagation();" style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; background:#000; border-radius:var(--radius-m); color:var(--text-dim); font-size:12px;">Loading video...</div>';
-      mountPlayableVideo(document.getElementById('insp-video-mount'), doc, false, true);
+      box.innerHTML = '<div id="insp-video-mount" onclick="event.stopPropagation(); mountInspectorInlineVideo(\'' + doc.id + '\');" style="position:relative; width:100%; height:100%; display:flex; align-items:center; justify-content:center; background:#000; border-radius:var(--radius-m); cursor:pointer; overflow:hidden;">' +
+        (vidThumb
+          ? '<img src="' + vidThumb + '" decoding="async" style="width:100%; height:100%; object-fit:cover;">'
+          : '<div style="display:flex; flex-direction:column; align-items:center; gap:6px; color:var(--text-dim); font-size:12px;"><span style="font-size:11px; font-weight:800; color:' + fMeta.color + ';">' + fMeta.label + '</span></div>') +
+        '<div style="position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; background:rgba(0,0,0,0.32);">' +
+          '<div style="width:46px; height:46px; border-radius:50%; background:rgba(15,23,42,0.88); border:1.5px solid rgba(255,255,255,0.45); display:flex; align-items:center; justify-content:center; color:#fff; font-size:17px; padding-left:3px;">▶</div>' +
+          '<span style="font-size:11px; font-weight:600; color:#fff; text-shadow:0 1px 4px rgba(0,0,0,0.8);">Click to play preview</span>' +
+        '</div>' +
+      '</div>';
       if(!vidThumb) getVideoThumbnailUrl(doc);
     } else if(isDocPdf && pdfThumb){
-      box.innerHTML = '<img src="' + pdfThumb + '" style="width:100%; height:100%; object-fit:cover; border-radius:var(--radius-m);">';
+      box.innerHTML = '<img src="' + pdfThumb + '" decoding="async" style="width:100%; height:100%; object-fit:cover; border-radius:var(--radius-m);">';
     } else if(isDocPdf){
       box.innerHTML = '<div style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; width:100%; height:100%; background:radial-gradient(circle at 50% 35%, ' + fMeta.bg + ', transparent 70%);"><div style="width:52px; height:52px; border-radius:14px; background:' + fMeta.bg + '; border:1.5px solid ' + fMeta.color + '40; display:flex; align-items:center; justify-content:center; color:' + fMeta.color + '; box-shadow:0 6px 18px ' + fMeta.color + '25;"><span style="font-size:13px; font-weight:800; font-family:\'Plus Jakarta Sans\',sans-serif; letter-spacing:0.5px;">' + fMeta.label + '</span></div><span style="font-size:12.5px; font-weight:600; color:var(--text); max-width:85%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + escapeHtml(doc.fileName || doc.name || 'Document') + '</span></div>';
       getPdfThumbnailUrl(doc);
@@ -4937,8 +4956,8 @@ function render(){
   } else {
     if(empty) empty.style.display = 'none';
 
-    // 1. Render Table Rows
-    if(tableBody){
+    // 1. Render Table Rows ONLY when table view is active
+    if(tableBody && currentViewMode === 'table'){
       tableBody.innerHTML = filtered.map(d => {
         const isSelected = d.id === currentSelectedDocId;
         const modified = isTrashView ? ('Deleted ' + (d.trashedAt ? new Date(d.trashedAt).toLocaleDateString() : 'recently')) : (d.updatedAt ? new Date(d.updatedAt).toLocaleDateString() : 'Recent');
@@ -4962,7 +4981,7 @@ function render(){
 
                 return '<div class="cs-file-icon-box" id="doc-thumb-' + d.id + '" style="position:relative; background:' + (hasThumb ? 'var(--surface-3)' : fMeta.bg) + '; border:1px solid ' + (hasThumb ? 'var(--border)' : fMeta.color + '33') + ';">' +
                   (hasThumb
-                    ? '<img src="' + thumbSrc + '" style="width:100%; height:100%; object-fit:cover; border-radius:inherit;">' + (isVid ? '<span style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,0.28); color:#fff; font-size:10px; border-radius:inherit;">▶</span>' : '')
+                    ? '<img src="' + thumbSrc + '" decoding="async" loading="lazy" style="width:100%; height:100%; object-fit:cover; border-radius:inherit;">' + (isVid ? '<span style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,0.28); color:#fff; font-size:10px; border-radius:inherit;">▶</span>' : '')
                     : '<span style="font-size:10px; font-weight:800; font-family:\'Plus Jakarta Sans\',sans-serif; color:' + fMeta.color + '; letter-spacing:0.3px;">' + fMeta.label + '</span>') +
                 '</div>';
               })() +
@@ -5002,10 +5021,12 @@ function render(){
           '</td>' +
         '</tr>';
       }).join('');
+    } else if(tableBody) {
+      tableBody.innerHTML = '';
     }
 
-    // 2. Render Grid Cards
-    if(grid){
+    // 2. Render Grid Cards ONLY when grid view is active
+    if(grid && currentViewMode !== 'table'){
       grid.innerHTML = filtered.map(d => {
         const isSelected = d.id === currentSelectedDocId;
         const fileUrl = d.fileDataUrl || d.dataUrl;
@@ -5027,7 +5048,7 @@ function render(){
 
               return '<div class="cs-file-icon-box" id="doc-thumb-' + d.id + '" style="position:relative; background:' + (hasThumb ? 'var(--surface-3)' : fMeta.bg) + '; border:1px solid ' + (hasThumb ? 'var(--border)' : fMeta.color + '33') + ';">' +
                 (hasThumb
-                  ? '<img src="' + thumbSrc + '" style="width:100%; height:100%; object-fit:cover; border-radius:inherit;">' + (isVid ? '<span style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,0.28); color:#fff; font-size:10px; border-radius:inherit;">▶</span>' : '')
+                  ? '<img src="' + thumbSrc + '" decoding="async" loading="lazy" style="width:100%; height:100%; object-fit:cover; border-radius:inherit;">' + (isVid ? '<span style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,0.28); color:#fff; font-size:10px; border-radius:inherit;">▶</span>' : '')
                   : '<span style="font-size:10px; font-weight:800; font-family:\'Plus Jakarta Sans\',sans-serif; color:' + fMeta.color + '; letter-spacing:0.3px;">' + fMeta.label + '</span>') +
               '</div>';
             })() +
@@ -5051,6 +5072,8 @@ function render(){
           '</div>' +
         '</div>';
       }).join('');
+    } else if(grid) {
+      grid.innerHTML = '';
     }
 
     // View Mode Toggle
@@ -6909,11 +6932,13 @@ function renderInspectorActivity(){
 
 /* ================= DYNAMIC PDF THUMBNAIL ENGINE ================= */
 const pdfThumbCache = new Map();
+const pdfThumbPending = new Map();
 
 async function getPdfThumbnailUrl(doc){
   if(!doc) return null;
   if(doc.pdfThumbnail) return doc.pdfThumbnail;
   if(pdfThumbCache.has(doc.id)) return pdfThumbCache.get(doc.id);
+  if(pdfThumbPending.has(doc.id)) return pdfThumbPending.get(doc.id);
 
   const fileUrl = doc.fileDataUrl || doc.dataUrl;
   if(!fileUrl) return null;
@@ -6923,53 +6948,58 @@ async function getPdfThumbnailUrl(doc){
 
   if(typeof pdfjsLib === 'undefined') return null;
 
-  try {
-    const loadingTask = pdfjsLib.getDocument(fileUrl);
-    const pdfDoc = await loadingTask.promise;
-    const page = await pdfDoc.getPage(1);
+  const task = (async () => {
+    try {
+      const loadingTask = pdfjsLib.getDocument(fileUrl);
+      const pdfDoc = await loadingTask.promise;
+      const page = await pdfDoc.getPage(1);
 
-    const viewport = page.getViewport({ scale: 0.5 });
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d');
-    canvas.width = viewport.width;
-    canvas.height = viewport.height;
+      const viewport = page.getViewport({ scale: 0.45 });
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
 
-    await page.render({ canvasContext: ctx, viewport: viewport }).promise;
-    const thumbDataUrl = canvas.toDataURL('image/jpeg', 0.82);
+      await page.render({ canvasContext: ctx, viewport: viewport }).promise;
+      const thumbDataUrl = canvas.toDataURL('image/jpeg', 0.78);
 
-    pdfThumbCache.set(doc.id, thumbDataUrl);
-    doc.pdfThumbnail = thumbDataUrl;
-    // Persist to indexedDB asynchronously in background so subsequent renders are instant
-    if(typeof dbPutDoc === 'function'){
-      dbPutDoc(doc).catch(()=>{});
-    }
-
-    // Refresh thumbnail element if currently rendered in DOM
-    const elId = 'doc-thumb-' + doc.id;
-    const el = document.getElementById(elId);
-    if(el && el.tagName === 'DIV'){
-      el.innerHTML = '<img src="' + thumbDataUrl + '" style="width:100%; height:100%; object-fit:cover; border-radius:inherit;">';
-      el.style.background = 'transparent';
-    }
-
-    // If currently selected in inspector, update inspector preview box too
-    if(currentSelectedDocId === doc.id){
-      const box = document.getElementById('insp-preview-box');
-      if(box && !box.querySelector('img')){
-        box.innerHTML = '<img src="' + thumbDataUrl + '" style="width:100%; height:100%; object-fit:cover; border-radius:var(--radius-m);">';
+      pdfThumbCache.set(doc.id, thumbDataUrl);
+      doc.pdfThumbnail = thumbDataUrl;
+      if(typeof dbPutDoc === 'function' && (doc.fileSize || 0) < 2 * 1024 * 1024){
+        dbPutDoc(doc).catch(()=>{});
       }
-    }
 
-    return thumbDataUrl;
-  } catch(err) {
-    console.warn('PDF thumbnail generation failed for ' + doc.name + ':', err);
-    return null;
-  }
+      const el = document.getElementById('doc-thumb-' + doc.id);
+      if(el && el.tagName === 'DIV'){
+        el.innerHTML = '<img src="' + thumbDataUrl + '" decoding="async" style="width:100%; height:100%; object-fit:cover; border-radius:inherit;">';
+        el.style.background = 'transparent';
+      }
+
+      if(currentSelectedDocId === doc.id){
+        const box = document.getElementById('insp-preview-box');
+        if(box && !box.querySelector('img')){
+          box.innerHTML = '<img src="' + thumbDataUrl + '" decoding="async" style="width:100%; height:100%; object-fit:cover; border-radius:var(--radius-m);">';
+        }
+      }
+
+      return thumbDataUrl;
+    } catch(err) {
+      console.warn('PDF thumbnail generation failed for ' + doc.name + ':', err);
+      return null;
+    } finally {
+      pdfThumbPending.delete(doc.id);
+    }
+  })();
+
+  pdfThumbPending.set(doc.id, task);
+  return task;
 }
 
 /* ================= UNIVERSAL VIDEO BLOB PLAYER & THUMBNAIL ENGINE ================= */
 const videoBlobUrlCache = new Map();
+const videoBlobPending = new Map();
 const videoThumbCache = new Map();
+const videoThumbPending = new Map();
 
 function isVideoDoc(doc){
   if(!doc) return false;
@@ -7004,41 +7034,59 @@ function getVideoMimeType(doc){
 async function getPlayableVideoUrl(doc){
   if(!doc) return null;
   if(videoBlobUrlCache.has(doc.id)) return videoBlobUrlCache.get(doc.id);
+  if(videoBlobPending.has(doc.id)) return videoBlobPending.get(doc.id);
   const fileUrl = doc.fileDataUrl || doc.dataUrl;
   if(!fileUrl) return null;
   if(fileUrl.startsWith('blob:') || fileUrl.startsWith('http')) return fileUrl;
 
   const targetMime = getVideoMimeType(doc);
-  try {
-    const res = await fetch(fileUrl);
-    const buf = await res.arrayBuffer();
-    const blob = new Blob([buf], { type: targetMime });
-    const blobUrl = URL.createObjectURL(blob);
-    videoBlobUrlCache.set(doc.id, blobUrl);
-    return blobUrl;
-  } catch (e) {
+  const task = (async () => {
     try {
-      const commaIdx = fileUrl.indexOf(',');
-      const b64 = commaIdx >= 0 ? fileUrl.slice(commaIdx + 1) : fileUrl;
-      const buf = await base64ToBuffer(b64);
+      const res = await fetch(fileUrl);
+      const buf = await res.arrayBuffer();
       const blob = new Blob([buf], { type: targetMime });
       const blobUrl = URL.createObjectURL(blob);
       videoBlobUrlCache.set(doc.id, blobUrl);
       return blobUrl;
-    } catch (e2) {
-      console.warn('Video blob conversion fallback to raw URL:', e2);
-      return fileUrl;
+    } catch (e) {
+      try {
+        const commaIdx = fileUrl.indexOf(',');
+        const b64 = commaIdx >= 0 ? fileUrl.slice(commaIdx + 1) : fileUrl;
+        const buf = await base64ToBuffer(b64);
+        const blob = new Blob([buf], { type: targetMime });
+        const blobUrl = URL.createObjectURL(blob);
+        videoBlobUrlCache.set(doc.id, blobUrl);
+        return blobUrl;
+      } catch (e2) {
+        console.warn('Video blob conversion fallback to raw URL:', e2);
+        return fileUrl;
+      }
+    } finally {
+      videoBlobPending.delete(doc.id);
     }
-  }
+  })();
+
+  videoBlobPending.set(doc.id, task);
+  return task;
 }
 
-async function mountPlayableVideo(mountEl, doc, isFullscreen, isInspector = false){
+function mountInspectorInlineVideo(docId){
+  const doc = getActiveDoc(docId);
+  const mountEl = document.getElementById('insp-video-mount');
+  if(!doc || !mountEl) return;
+  mountEl.onclick = (e) => e.stopPropagation();
+  mountEl.innerHTML = '<span style="color:var(--text-dim); font-size:12px;">Starting playback...</span>';
+  mountPlayableVideo(mountEl, doc, false, true, true);
+}
+
+async function mountPlayableVideo(mountEl, doc, isFullscreen, isInspector = false, autoStart = false){
   if(!mountEl || !doc) return;
   if(isFullscreen){
     const detVid = document.querySelector('#detail-file video');
-    if(detVid){ try{ detVid.pause(); }catch(e){} }
+    if(detVid){ try{ detVid.pause(); detVid.removeAttribute('src'); detVid.load(); }catch(e){} }
     const inspVid = document.querySelector('#insp-preview-box video');
-    if(inspVid){ try{ inspVid.pause(); }catch(e){} }
+    if(inspVid){ try{ inspVid.pause(); inspVid.removeAttribute('src'); inspVid.load(); }catch(e){} }
+    lastInspectorPreviewKey = null;
   }
   const playUrl = await getPlayableVideoUrl(doc);
   if(!mountEl.isConnected) return;
@@ -7046,26 +7094,21 @@ async function mountPlayableVideo(mountEl, doc, isFullscreen, isInspector = fals
     mountEl.innerHTML = '<div style="padding:20px; text-align:center; color:var(--bad);">Unable to load video data.</div>';
     return;
   }
-  const mime = getVideoMimeType(doc);
   mountEl.innerHTML = '';
   const vid = document.createElement('video');
   vid.controls = true;
   vid.playsInline = true;
-  vid.preload = 'metadata';
+  vid.preload = (isFullscreen || autoStart) ? 'auto' : 'metadata';
   if(doc.videoThumbnail || videoThumbCache.has(doc.id)){
     vid.poster = doc.videoThumbnail || videoThumbCache.get(doc.id);
   }
-  if(isFullscreen) vid.autoplay = true;
+  if(isFullscreen || autoStart) vid.autoplay = true;
   vid.style.cssText = isFullscreen
-    ? 'max-width:100%; max-height:100%; width:100%; height:100%; object-fit:contain; border-radius:8px; background:#000; box-shadow:0 8px 30px rgba(0,0,0,0.6); outline:none;'
+    ? 'max-width:100%; max-height:100%; width:100%; height:100%; object-fit:contain; border-radius:6px; background:#000; outline:none; transform:translateZ(0);'
     : (isInspector
-        ? 'width:100%; height:100%; object-fit:contain; border-radius:var(--radius-m); background:#000; outline:none;'
-        : 'width:100%; max-height:260px; border-radius:8px; background:#000; outline:none;');
+        ? 'width:100%; height:100%; object-fit:contain; border-radius:var(--radius-m); background:#000; outline:none; transform:translateZ(0);'
+        : 'width:100%; max-height:260px; border-radius:8px; background:#000; outline:none; transform:translateZ(0);');
 
-  const source = document.createElement('source');
-  source.src = playUrl;
-  source.type = mime;
-  vid.appendChild(source);
   vid.src = playUrl;
 
   vid.onerror = () => {
@@ -7073,7 +7116,7 @@ async function mountPlayableVideo(mountEl, doc, isFullscreen, isInspector = fals
   };
 
   mountEl.appendChild(vid);
-  if(isFullscreen){
+  if(isFullscreen || autoStart){
     vid.play().catch(() => {});
   }
 }
@@ -7082,78 +7125,90 @@ async function getVideoThumbnailUrl(doc){
   if(!doc || !isVideoDoc(doc)) return null;
   if(doc.videoThumbnail) return doc.videoThumbnail;
   if(videoThumbCache.has(doc.id)) return videoThumbCache.get(doc.id);
+  if(videoThumbPending.has(doc.id)) return videoThumbPending.get(doc.id);
 
-  try {
-    const playUrl = await getPlayableVideoUrl(doc);
-    if(!playUrl) return null;
+  const task = (async () => {
+    try {
+      const playUrl = await getPlayableVideoUrl(doc);
+      if(!playUrl) return null;
 
-    const thumbDataUrl = await new Promise((resolve) => {
-      const v = document.createElement('video');
-      v.muted = true;
-      v.playsInline = true;
-      v.preload = 'metadata';
-      let done = false;
-      const finish = (val) => {
-        if(done) return;
-        done = true;
-        try { v.pause(); v.removeAttribute('src'); v.load(); } catch(e){}
-        resolve(val);
-      };
-      const timeout = setTimeout(() => finish(null), 5000);
+      const thumbDataUrl = await new Promise((resolve) => {
+        const v = document.createElement('video');
+        v.muted = true;
+        v.playsInline = true;
+        v.preload = 'metadata';
+        let done = false;
+        const finish = (val) => {
+          if(done) return;
+          done = true;
+          try { v.pause(); v.removeAttribute('src'); v.load(); } catch(e){}
+          resolve(val);
+        };
+        const timeout = setTimeout(() => finish(null), 5000);
 
-      v.onloadeddata = () => {
-        try {
-          v.currentTime = Math.min(0.5, (v.duration && isFinite(v.duration)) ? v.duration * 0.1 : 0.1);
-        } catch(e) {
-          capture();
-        }
-      };
-      const capture = () => {
-        clearTimeout(timeout);
-        try {
-          const w = v.videoWidth || 320;
-          const h = v.videoHeight || 180;
-          const scale = Math.min(1, 360 / Math.max(w, h));
-          const canvas = document.createElement('canvas');
-          canvas.width = Math.max(1, Math.round(w * scale));
-          canvas.height = Math.max(1, Math.round(h * scale));
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
-          finish(canvas.toDataURL('image/jpeg', 0.8));
-        } catch(e) {
-          finish(null);
-        }
-      };
-      v.onseeked = capture;
-      v.onerror = () => { clearTimeout(timeout); finish(null); };
-      v.src = playUrl;
-    });
+        v.onloadeddata = () => {
+          try {
+            v.currentTime = Math.min(0.4, (v.duration && isFinite(v.duration)) ? v.duration * 0.1 : 0.1);
+          } catch(e) {
+            capture();
+          }
+        };
+        const capture = () => {
+          clearTimeout(timeout);
+          try {
+            const w = v.videoWidth || 320;
+            const h = v.videoHeight || 180;
+            const scale = Math.min(1, 280 / Math.max(w, h));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(w * scale));
+            canvas.height = Math.max(1, Math.round(h * scale));
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+            finish(canvas.toDataURL('image/jpeg', 0.72));
+          } catch(e) {
+            finish(null);
+          }
+        };
+        v.onseeked = capture;
+        v.onerror = () => { clearTimeout(timeout); finish(null); };
+        v.src = playUrl;
+      });
 
-    if(!thumbDataUrl) return null;
-    videoThumbCache.set(doc.id, thumbDataUrl);
-    doc.videoThumbnail = thumbDataUrl;
-    if(typeof dbPutDoc === 'function'){
-      dbPutDoc(doc).catch(() => {});
-    }
-
-    const el = document.getElementById('doc-thumb-' + doc.id);
-    if(el && el.tagName === 'DIV'){
-      el.innerHTML = '<img src="' + thumbDataUrl + '" style="width:100%; height:100%; object-fit:cover; border-radius:inherit;"><span style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,0.28); color:#fff; font-size:10px; border-radius:inherit;">▶</span>';
-      el.style.background = 'transparent';
-    }
-
-    if(currentSelectedDocId === doc.id){
-      const boxVid = document.querySelector('#insp-preview-box video');
-      if(boxVid && !boxVid.poster){
-        boxVid.poster = thumbDataUrl;
+      if(!thumbDataUrl) return null;
+      videoThumbCache.set(doc.id, thumbDataUrl);
+      doc.videoThumbnail = thumbDataUrl;
+      if(typeof dbPutDoc === 'function' && (doc.fileSize || 0) < 2 * 1024 * 1024){
+        dbPutDoc(doc).catch(() => {});
       }
-    }
 
-    return thumbDataUrl;
-  } catch (err) {
-    console.warn('Video thumbnail generation failed:', err);
-    return null;
-  }
+      const el = document.getElementById('doc-thumb-' + doc.id);
+      if(el && el.tagName === 'DIV'){
+        el.innerHTML = '<img src="' + thumbDataUrl + '" decoding="async" style="width:100%; height:100%; object-fit:cover; border-radius:inherit;"><span style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,0.28); color:#fff; font-size:10px; border-radius:inherit;">▶</span>';
+        el.style.background = 'transparent';
+      }
+
+      if(currentSelectedDocId === doc.id){
+        const mount = document.getElementById('insp-video-mount');
+        if(mount && !mount.querySelector('video') && !mount.querySelector('img')){
+          const img = document.createElement('img');
+          img.src = thumbDataUrl;
+          img.decoding = 'async';
+          img.style.cssText = 'width:100%; height:100%; object-fit:cover;';
+          mount.prepend(img);
+        }
+      }
+
+      return thumbDataUrl;
+    } catch (err) {
+      console.warn('Video thumbnail generation failed:', err);
+      return null;
+    } finally {
+      videoThumbPending.delete(doc.id);
+    }
+  })();
+
+  videoThumbPending.set(doc.id, task);
+  return task;
 }
 
 </script>
