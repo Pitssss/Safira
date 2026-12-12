@@ -4598,11 +4598,10 @@ function updateInspector(doc){
 
     if(fileUrl && (doc.fileType && doc.fileType.startsWith('image/') || fileUrl.startsWith('data:image/'))){
       box.innerHTML = '<img src="' + fileUrl + '" style="width:100%; height:100%; object-fit:cover; border-radius:var(--radius-m);">';
-    } else if(isDocVideo && vidThumb){
-      box.innerHTML = '<div style="position:relative; width:100%; height:100%;"><img src="' + vidThumb + '" style="width:100%; height:100%; object-fit:cover; border-radius:var(--radius-m);"><div style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,0.28); border-radius:var(--radius-m);"><div style="width:42px; height:42px; border-radius:50%; background:rgba(15,23,42,0.82); border:1.5px solid rgba(255,255,255,0.4); display:flex; align-items:center; justify-content:center; color:#fff; font-size:16px; padding-left:3px;">▶</div></div></div>';
     } else if(isDocVideo){
-      box.innerHTML = '<div style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; width:100%; height:100%; background:radial-gradient(circle at 50% 35%, ' + fMeta.bg + ', transparent 70%);"><div style="width:52px; height:52px; border-radius:14px; background:' + fMeta.bg + '; border:1.5px solid ' + fMeta.color + '40; display:flex; align-items:center; justify-content:center; color:' + fMeta.color + '; box-shadow:0 6px 18px ' + fMeta.color + '25;"><span style="font-size:18px;">▶</span></div><span style="font-size:12.5px; font-weight:600; color:var(--text); max-width:85%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + escapeHtml(doc.fileName || doc.name || 'Video') + '</span></div>';
-      getVideoThumbnailUrl(doc);
+      box.innerHTML = '<div id="insp-video-mount" onclick="event.stopPropagation();" style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; background:#000; border-radius:var(--radius-m); color:var(--text-dim); font-size:12px;">Loading video...</div>';
+      mountPlayableVideo(document.getElementById('insp-video-mount'), doc, false, true);
+      if(!vidThumb) getVideoThumbnailUrl(doc);
     } else if(isDocPdf && pdfThumb){
       box.innerHTML = '<img src="' + pdfThumb + '" style="width:100%; height:100%; object-fit:cover; border-radius:var(--radius-m);">';
     } else if(isDocPdf){
@@ -6668,13 +6667,13 @@ function filterByTrash(){
 <script>
   if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js?v=4').then((reg) => {
+      navigator.serviceWorker.register('./sw.js?v=5').then((reg) => {
         reg.update().catch(() => {});
       }).catch(() => {});
     });
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!sessionStorage.getItem('safira_sw_v4_reloaded')) {
-        sessionStorage.setItem('safira_sw_v4_reloaded', '1');
+      if (!sessionStorage.getItem('safira_sw_v5_reloaded')) {
+        sessionStorage.setItem('safira_sw_v5_reloaded', '1');
         window.location.reload();
       }
     });
@@ -7033,14 +7032,13 @@ async function getPlayableVideoUrl(doc){
   }
 }
 
-async function mountPlayableVideo(mountEl, doc, isFullscreen){
+async function mountPlayableVideo(mountEl, doc, isFullscreen, isInspector = false){
   if(!mountEl || !doc) return;
   if(isFullscreen){
-    const closeDet = document.getElementById('detail-overlay');
-    if(closeDet && closeDet.classList.contains('show')){
-      const detVid = document.querySelector('#detail-file video');
-      if(detVid){ try{ detVid.pause(); }catch(e){} }
-    }
+    const detVid = document.querySelector('#detail-file video');
+    if(detVid){ try{ detVid.pause(); }catch(e){} }
+    const inspVid = document.querySelector('#insp-preview-box video');
+    if(inspVid){ try{ inspVid.pause(); }catch(e){} }
   }
   const playUrl = await getPlayableVideoUrl(doc);
   if(!mountEl.isConnected) return;
@@ -7054,10 +7052,15 @@ async function mountPlayableVideo(mountEl, doc, isFullscreen){
   vid.controls = true;
   vid.playsInline = true;
   vid.preload = 'metadata';
+  if(doc.videoThumbnail || videoThumbCache.has(doc.id)){
+    vid.poster = doc.videoThumbnail || videoThumbCache.get(doc.id);
+  }
   if(isFullscreen) vid.autoplay = true;
   vid.style.cssText = isFullscreen
-    ? 'max-width:100%; max-height:100%; width:auto; height:auto; border-radius:8px; background:#000; box-shadow:0 8px 30px rgba(0,0,0,0.6); outline:none;'
-    : 'width:100%; max-height:260px; border-radius:8px; background:#000; outline:none;';
+    ? 'max-width:100%; max-height:100%; width:100%; height:100%; object-fit:contain; border-radius:8px; background:#000; box-shadow:0 8px 30px rgba(0,0,0,0.6); outline:none;'
+    : (isInspector
+        ? 'width:100%; height:100%; object-fit:contain; border-radius:var(--radius-m); background:#000; outline:none;'
+        : 'width:100%; max-height:260px; border-radius:8px; background:#000; outline:none;');
 
   const source = document.createElement('source');
   source.src = playUrl;
@@ -7140,9 +7143,9 @@ async function getVideoThumbnailUrl(doc){
     }
 
     if(currentSelectedDocId === doc.id){
-      const box = document.getElementById('insp-preview-box');
-      if(box && !box.querySelector('img')){
-        box.innerHTML = '<div style="position:relative; width:100%; height:100%;"><img src="' + thumbDataUrl + '" style="width:100%; height:100%; object-fit:cover; border-radius:var(--radius-m);"><div style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,0.28); border-radius:var(--radius-m);"><div style="width:42px; height:42px; border-radius:50%; background:rgba(15,23,42,0.82); border:1.5px solid rgba(255,255,255,0.4); display:flex; align-items:center; justify-content:center; color:#fff; font-size:16px; padding-left:3px;">▶</div></div></div>';
+      const boxVid = document.querySelector('#insp-preview-box video');
+      if(boxVid && !boxVid.poster){
+        boxVid.poster = thumbDataUrl;
       }
     }
 

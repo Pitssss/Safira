@@ -1,5 +1,5 @@
-// Safira Service Worker — Network-First for App Shell, Cache Fallback Offline
-const CACHE_NAME = 'safira-vault-v4';
+// Safira Service Worker — Network-First for App Shell, Auto-Upgrades Stale Tabs
+const CACHE_NAME = 'safira-vault-v5';
 const STATIC_ASSETS = [
   './manifest.json',
   './icon-192.png',
@@ -16,11 +16,21 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
-      )
-    ).then(() => self.clients.claim())
+    (async () => {
+      const keys = await caches.keys();
+      const oldKeys = keys.filter((key) => key !== CACHE_NAME);
+      const hadLegacyV1 = oldKeys.includes('safira-vault-v1');
+      await Promise.all(oldKeys.map((key) => caches.delete(key)));
+      await self.clients.claim();
+      if (hadLegacyV1) {
+        const windowClients = await self.clients.matchAll({ type: 'window' });
+        for (const client of windowClients) {
+          try {
+            await client.navigate(client.url);
+          } catch {}
+        }
+      }
+    })()
   );
 });
 
@@ -41,7 +51,6 @@ self.addEventListener('fetch', (event) => {
     reqUrl.pathname.endsWith('.css');
 
   if (isAppCode) {
-    // Network-first so code updates and bug fixes take effect immediately
     event.respondWith(
       fetch(event.request, { cache: 'no-cache' })
         .then((response) => {
@@ -58,7 +67,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Static icons/images: Stale-while-revalidate
   event.respondWith(
     caches.match(event.request).then((cached) => {
       const networkFetch = fetch(event.request)
