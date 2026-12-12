@@ -3795,9 +3795,13 @@ async function dbDeleteDoc(id){
 
 
 /* Reconcile local database with authoritative cloud docs (preserves local-only >15MB files) */
-async function reconcileWithCloudDocs(userK, cloudDocs){
-  if(!Array.isArray(cloudDocs)) return;
+async function reconcileWithCloudDocs(userK, cloudDocs, allowEmptyWipe = false){
+  if(!Array.isArray(cloudDocs)) return false;
   const localDocs = await dbGetAllDocs(userK) || [];
+  if(cloudDocs.length === 0 && localDocs.length > 0 && !allowEmptyWipe){
+    console.warn('Refused to overwrite non-empty local vault with empty cloud snapshot');
+    return false;
+  }
   const cloudDocIds = new Set(cloudDocs.map(d => d.id));
   const preservedLargeLocal = [];
   for(const local of localDocs){
@@ -3818,6 +3822,7 @@ async function reconcileWithCloudDocs(userK, cloudDocs){
   }
   state.docs = [...preservedLargeLocal, ...cloudDocs].sort((a,b) => (b.addedAt||'').localeCompare(a.addedAt||''));
   render();
+  return true;
 }
 
 async function dbClearAllDocs(){
@@ -4067,7 +4072,7 @@ async function handleSignup(){
 
   // Automatically sync new account to Cloudflare
   try{
-    await syncVaultToCloud(true);
+    await syncVaultToCloud(true, { force: true, allowEmpty: true });
   }catch(e){
     console.warn('Initial cloud signup sync notice:', e);
   }
@@ -4241,6 +4246,8 @@ function lockVault(){
   sessionStorage.removeItem(LS_SESSION);
   localStorage.removeItem(LS_REMEMBER);
   currentUser = null;
+  isVaultHydrated = false;
+  vaultHasPendingLocalChanges = false;
   document.getElementById('app').classList.remove('ready');
   document.getElementById('login-name').value='';
   document.getElementById('login-pass').value='';
@@ -4250,6 +4257,8 @@ function lockVault(){
 }
 
 async function enterApp(){
+  isVaultHydrated = false;
+  vaultHasPendingLocalChanges = false;
   hideAllGates();
   refreshCategories();
   updateProfile();
@@ -4263,7 +4272,13 @@ async function enterApp(){
     console.error('loadDocs warning:', e);
   }
   requestPersistentStorage();
-  checkAndAutoSyncOnOpen();
+  try {
+    await checkAndAutoSyncOnOpen();
+  } catch (e) {
+    console.warn('Auto-sync on open warning:', e);
+  } finally {
+    isVaultHydrated = true;
+  }
 }
 
 function updateProfile(){
@@ -4560,6 +4575,7 @@ async function loadDocs(){
 
 async function saveDocs(){
   if(!currentUser) return false;
+  vaultHasPendingLocalChanges = true;
   const userK = currentUser._key || userKey(currentUser.name);
   try{
     for(const doc of state.docs){
@@ -5319,7 +5335,7 @@ async function deleteDoc(id){
     render();
     showToast('Permanently deleted from Trash');
     const cloudCfg = getCloudConfig();
-    if(isCloudConfigured(cloudCfg) && cloudCfg.autosync !== false) syncVaultToCloud(true);
+    if(isCloudConfigured(cloudCfg) && cloudCfg.autosync !== false) syncVaultToCloud(true, { allowEmpty: true });
     return;
   }
 
@@ -5344,7 +5360,7 @@ async function deleteDoc(id){
 
   const cloudCfg = getCloudConfig();
   if(isCloudConfigured(cloudCfg) && cloudCfg.autosync !== false){
-    syncVaultToCloud(true);
+    syncVaultToCloud(true, { allowEmpty: true });
   }
 }
 
@@ -6822,17 +6838,29 @@ function updateCloudStatusUI(){
 /* --- Sync & Backup Core Operations --- */
 let isCloudSyncInProgress = false;
 let pendingCloudSyncRequest = false;
+let isVaultHydrated = false;
+let vaultHasPendingLocalChanges = false;
 
-async function syncVaultToCloud(isSilent = false){
+async function syncVaultToCloud(isSilent = false, opts = {}){
   if(!currentUser) return false;
+  const cfg = getCloudConfig();
+  if(!isCloudConfigured(cfg)) return false;
+
+  if(!opts.force && !isVaultHydrated){
+    console.warn('Skipped cloud sync before vault hydration finished');
+    return false;
+  }
+  if(isSilent && (!state.docs || state.docs.length === 0) && !opts.allowEmpty){
+    console.warn('Blocked silent empty-vault cloud overwrite');
+    return false;
+  }
+
   if(isCloudSyncInProgress){
     pendingCloudSyncRequest = true;
     console.log('Cloud sync already running. Queued subsequent sync.');
     return true;
   }
   isCloudSyncInProgress = true;
-  const cfg = getCloudConfig();
-  if(!isCloudConfigured(cfg)) return false;
 
   const dot = document.getElementById('cloud-status-dot');
   if(dot) dot.className = 'cloud-status-dot syncing';
@@ -6869,6 +6897,7 @@ async function syncVaultToCloud(isSilent = false){
     } else {
       await pushToSupabase(cfg, userK, encrypted);
     }
+    vaultHasPendingLocalChanges = false;
     localStorage.setItem(LS_LAST_SYNC, new Date().toISOString());
     updateCloudStatusUI();
     if(!isSilent) showToast('Cloud sync complete! Securely saved to Cloudflare.');
@@ -7214,7 +7243,13 @@ async function checkAndAutoSyncOnOpen(){
       const cloudDocIds = new Set(cloudDocs.map(function(d){ return d.id; }));
       const hasMismatch = localDocs.length !== cloudDocs.length || localDocs.some(function(d){ return !cloudDocIds.has(d.id); });
 
-      if(cloudTime > localTime || localDocs.length === 0 || hasMismatch){
+      if(cloudDocs.length === 0 && localDocs.length > 0){
+        state.docs = localDocs.sort((a,b) => (b.addedAt||'').localeCompare(a.addedAt||''));
+        isVaultHydrated = true;
+        render();
+        await syncVaultToCloud(true, { force: true });
+        showToast('Restored ' + localDocs.length + ' local file(s) to Cloud!');
+      } else if(cloudDocs.length > 0 && (cloudTime > localTime || localDocs.length === 0 || hasMismatch)){
         await reconcileWithCloudDocs(userK, cloudDocs);
         localStorage.setItem(LS_LAST_SYNC, new Date(cloudTime || Date.now()).toISOString());
         showToast('Synced from Cloud (' + cloudDocs.length + ' ' + (cloudDocs.length === 1 ? 'file' : 'files') + ')');
@@ -7222,7 +7257,8 @@ async function checkAndAutoSyncOnOpen(){
     } else {
       const localDocs = await dbGetAllDocs(userK) || [];
       if(localDocs.length > 0){
-        await syncVaultToCloud(true);
+        isVaultHydrated = true;
+        await syncVaultToCloud(true, { force: true });
       }
     }
   }catch(e){
@@ -7232,9 +7268,9 @@ async function checkAndAutoSyncOnOpen(){
   }
 }
 
-// Ensure data is synced when tab becomes hidden or app is closed
+// Ensure data is synced when tab becomes hidden ONLY if vault is hydrated & has unsaved changes
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden' && currentUser) {
+  if (document.visibilityState === 'hidden' && currentUser && isVaultHydrated && vaultHasPendingLocalChanges && state.docs && state.docs.length > 0) {
     const cfg = getCloudConfig();
     if (isCloudConfigured(cfg) && cfg.autosync !== false) {
       syncVaultToCloud(true);
