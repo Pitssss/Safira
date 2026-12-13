@@ -3389,7 +3389,7 @@
           <input type="file" id="f-file" onchange="handleFileSelect(event)">
         </div>
         <div class="file-preview" id="file-preview-box" style="display:none;"></div>
-        <div class="field-hint">Stored locally & securely via IndexedDB (supports high capacity & large files up to ~50MB).</div>
+        <div class="field-hint">No file size limit — stored locally via IndexedDB. Files up to 12 MB auto-sync to Cloudflare; larger files stay in your local vault with instant preview.</div>
       </div>
       <div class="field">
         <label>Notes (optional)</label>
@@ -4079,7 +4079,7 @@ async function dbDeleteDoc(id){
 }
 
 
-/* Reconcile local database with authoritative cloud docs (preserves local-only >15MB files) */
+/* Reconcile local database with authoritative cloud docs (preserves local-only >12MB / Blob files) */
 async function reconcileWithCloudDocs(userK, cloudDocs, allowEmptyWipe = false){
   if(!Array.isArray(cloudDocs)) return false;
   const localDocs = await dbGetAllDocs(userK) || [];
@@ -4091,8 +4091,9 @@ async function reconcileWithCloudDocs(userK, cloudDocs, allowEmptyWipe = false){
   const preservedLargeLocal = [];
   for(const local of localDocs){
     if(!cloudDocIds.has(local.id)){
-      const isLargeLocalOnly = (local.fileSize && local.fileSize > 15 * 1024 * 1024) ||
-        (local.fileDataUrl && local.fileDataUrl.length > 20 * 1024 * 1024);
+      const isLargeLocalOnly = !!(local.fileBlob instanceof Blob) || local.localOnly === true ||
+        (local.fileSize && local.fileSize > INLINE_DATAURL_MAX_BYTES) ||
+        (local.fileDataUrl && local.fileDataUrl.length > 16 * 1024 * 1024);
       if(isLargeLocalOnly){
         preservedLargeLocal.push(local);
       } else {
@@ -4131,6 +4132,76 @@ let state = {
   detailId: null,
   fileData: null,
 };
+
+const INLINE_DATAURL_MAX_BYTES = 12 * 1024 * 1024; // <=12MB syncs to Cloudflare KV; >12MB stored natively as IndexedDB Blob (no size cap)
+const docBlobUrlCache = new Map();
+
+function getDocMediaUrl(doc){
+  if(!doc) return null;
+  if(doc.fileDataUrl) return doc.fileDataUrl;
+  if(doc.dataUrl) return doc.dataUrl;
+  if(doc.fileBlob instanceof Blob){
+    if(docBlobUrlCache.has(doc.id)) return docBlobUrlCache.get(doc.id);
+    const url = URL.createObjectURL(doc.fileBlob);
+    docBlobUrlCache.set(doc.id, url);
+    return url;
+  }
+  return null;
+}
+
+function revokeDocMediaUrls(docId){
+  if(!docId) return;
+  [docBlobUrlCache, typeof pdfBlobUrlCache !== 'undefined' ? pdfBlobUrlCache : null, typeof videoBlobUrlCache !== 'undefined' ? videoBlobUrlCache : null].forEach(cache => {
+    if(cache && cache.has(docId)){
+      try{ URL.revokeObjectURL(cache.get(docId)); }catch(e){}
+      cache.delete(docId);
+    }
+  });
+}
+
+function loadFileIntoForm(file, stripExtForTitle){
+  if(!file) return;
+  const nameField = document.getElementById('f-name');
+  if(nameField && !nameField.value){
+    nameField.value = stripExtForTitle ? file.name.replace(/\.[^/.]+$/, '') : file.name;
+  }
+  const mime = file.type || 'application/octet-stream';
+  if(file.size > INLINE_DATAURL_MAX_BYTES){
+    if(state.fileData && state.fileData._tempPreviewUrl){
+      try{ URL.revokeObjectURL(state.fileData._tempPreviewUrl); }catch(e){}
+    }
+    const previewUrl = URL.createObjectURL(file);
+    state.fileData = {
+      blob: file,
+      dataUrl: null,
+      previewUrl: previewUrl,
+      _tempPreviewUrl: previewUrl,
+      name: file.name,
+      type: mime,
+      size: file.size,
+      localOnly: true
+    };
+    showFilePreview(state.fileData);
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = function(ev){
+    if(state.fileData && state.fileData._tempPreviewUrl){
+      try{ URL.revokeObjectURL(state.fileData._tempPreviewUrl); }catch(e){}
+    }
+    state.fileData = {
+      blob: null,
+      dataUrl: ev.target.result,
+      previewUrl: ev.target.result,
+      name: file.name,
+      type: mime,
+      size: file.size,
+      localOnly: false
+    };
+    showFilePreview(state.fileData);
+  };
+  reader.readAsDataURL(file);
+}
 
 /* ================= HELPERS ================= */
 function getUsers(){
@@ -4930,8 +5001,17 @@ async function saveProfileChanges(){
 async function saveTrash(){
   if(!currentUser) return;
   const userK = currentUser._key || userKey(currentUser.name);
+  const trashKey = '__trash__' + userK;
+  const lsTrash = [];
+  for(const item of (state.trash || [])){
+    if(item && item.fileBlob instanceof Blob){
+      await dbPutDoc({ ...item, userKey: trashKey });
+    } else {
+      lsTrash.push(item);
+    }
+  }
   try {
-    localStorage.setItem('keepsafe_trash_' + userK, JSON.stringify(state.trash || []));
+    localStorage.setItem('keepsafe_trash_' + userK, JSON.stringify(lsTrash));
   } catch(e) {
     console.warn('LocalStorage trash save notice:', e);
   }
@@ -4940,11 +5020,17 @@ async function saveTrash(){
 async function loadTrash(){
   if(!currentUser) return [];
   const userK = currentUser._key || userKey(currentUser.name);
+  const idbTrash = (await dbGetAllDocs('__trash__' + userK)) || [];
+  let lsTrash = [];
   try {
-    return JSON.parse(localStorage.getItem('keepsafe_trash_' + userK) || '[]');
+    lsTrash = JSON.parse(localStorage.getItem('keepsafe_trash_' + userK) || '[]');
   } catch(e) {
-    return [];
+    lsTrash = [];
   }
+  const byId = new Map();
+  for(const d of lsTrash){ if(d && d.id) byId.set(d.id, d); }
+  for(const d of idbTrash){ if(d && d.id) byId.set(d.id, d); }
+  return Array.from(byId.values()).sort((a,b) => (b.trashedAt||'').localeCompare(a.trashedAt||''));
 }
 
 async function loadDocs(){
@@ -4987,11 +5073,17 @@ async function saveDocs(){
   try{
     for(const doc of state.docs){
       doc.userKey = userK;
-      await dbPutDoc(doc);
+      const ok = await dbPutDoc(doc);
+      if(!ok) throw new Error('IndexedDB write failed');
     }
     return true;
   }catch(e){
-    // Fallback to localStorage
+    const hasBlobs = state.docs.some(d => d && d.fileBlob instanceof Blob);
+    if(hasBlobs){
+      showToast('Browser IndexedDB storage is full — free disk space to save large files', true);
+      return false;
+    }
+    // Fallback to localStorage only for lightweight text/DataURL docs
     try{
       localStorage.setItem(currentUser.docsKey, JSON.stringify(state.docs));
       return true;
@@ -5452,7 +5544,7 @@ function updateInspector(doc){
     const oldVid = box.querySelector('video');
     if(oldVid){ try{ oldVid.pause(); oldVid.removeAttribute('src'); oldVid.load(); }catch(e){} }
 
-    const fileUrl = doc.fileDataUrl || doc.dataUrl;
+    const fileUrl = getDocMediaUrl(doc);
     const isDocPdf = isPdfDoc(doc);
     const isDocVideo = isVideoDoc(doc);
     const pdfThumb = doc.pdfThumbnail || pdfThumbCache.get(doc.id);
@@ -5500,6 +5592,7 @@ const VAULT_STORAGE_QUOTA_BYTES = 1024 * 1024 * 1024; // 1 GB
 function getDocSizeBytes(doc){
   if(!doc) return 0;
   if(typeof doc.fileSize === 'number' && doc.fileSize > 0) return doc.fileSize;
+  if(doc.fileBlob instanceof Blob && doc.fileBlob.size > 0) return doc.fileBlob.size;
   const fileUrl = doc.fileDataUrl || doc.dataUrl;
   if(fileUrl) return Math.round(fileUrl.length * 0.75);
   return 0;
@@ -5583,19 +5676,8 @@ function sortDocsList(list, sortBy){
 }
 
 function formatDocSize(doc){
-  if(doc.fileSize) {
-    const bytes = doc.fileSize;
-    if(bytes < 1024) return bytes + ' B';
-    if(bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
-    return (bytes / 1048576).toFixed(1) + ' MB';
-  }
-  const fileUrl = doc.fileDataUrl || doc.dataUrl;
-  if(fileUrl) {
-    const approx = Math.round(fileUrl.length * 0.75);
-    if(approx < 1048576) return (approx / 1024).toFixed(1) + ' KB';
-    return (approx / 1048576).toFixed(1) + ' MB';
-  }
-  return '—';
+  const bytes = getDocSizeBytes(doc);
+  return bytes > 0 ? formatStorageBytes(bytes) : '—';
 }
 
 // ================= UNIFIED DOCUMENT ACTIONS & RECYCLE BIN =================
@@ -5703,7 +5785,7 @@ function downloadDoc(id){
     showToast('Select a document to download');
     return;
   }
-  const fileUrl = doc.fileDataUrl || doc.dataUrl;
+  const fileUrl = getDocMediaUrl(doc);
   if(!fileUrl){
     showToast('No attached file for this document');
     return;
@@ -5734,6 +5816,8 @@ async function deleteDoc(id){
   if(state.category === '__trash__'){
     if(!confirm('Permanently delete "' + docName + '"? This action cannot be undone.')) return;
     state.trash = (state.trash || []).filter(d => d.id !== docId);
+    await dbDeleteDoc(docId);
+    revokeDocMediaUrls(docId);
     await saveTrash();
     if(currentSelectedDocId === docId) currentSelectedDocId = state.trash[0] ? state.trash[0].id : null;
     if(state.detailId === docId) state.detailId = null;
@@ -5809,6 +5893,12 @@ async function emptyTrash(){
     return;
   }
   if(!confirm('Permanently delete all ' + state.trash.length + ' item(s) in Trash? This cannot be undone.')) return;
+  for(const item of state.trash){
+    if(item && item.id){
+      if(item.fileBlob instanceof Blob) await dbDeleteDoc(item.id);
+      revokeDocMediaUrls(item.id);
+    }
+  }
   state.trash = [];
   await saveTrash();
   currentSelectedDocId = null;
@@ -5970,7 +6060,7 @@ function render(){
       tableBody.innerHTML = filtered.map(d => {
         const isSelected = d.id === currentSelectedDocId;
         const modified = isTrashView ? ('Deleted ' + (d.trashedAt ? new Date(d.trashedAt).toLocaleDateString() : 'recently')) : (d.updatedAt ? new Date(d.updatedAt).toLocaleDateString() : 'Recent');
-        const fileUrl = d.fileDataUrl || d.dataUrl;
+        const fileUrl = getDocMediaUrl(d);
         const isImg = fileUrl && ((d.fileType && d.fileType.startsWith('image/')) || fileUrl.startsWith('data:image/'));
         const fMeta = getFileTypeMeta(d);
         const cat = (typeof CAT_MAP !== 'undefined' && CAT_MAP[d.category]) ? CAT_MAP[d.category] : { label: getCatLabel(d.category), color: '#3B82F6' };
@@ -6003,7 +6093,7 @@ function render(){
           '<td class="cs-hide-mobile"><span class="cs-badge-pill" style="background:' + cat.color + '18; color:' + cat.color + '; border:1px solid ' + cat.color + '33;"><span class="cs-folder-dot" style="background:' + cat.color + '; width:6px; height:6px;"></span>' + escapeHtml(cat.label) + '</span></td>' +
           '<td class="cs-hide-mobile"><span style="color:var(--text-dim);">' + modified + '</span></td>' +
           '<td class="cs-hide-mobile"><span style="color:var(--text-dim);">' + formatDocSize(d) + '</span></td>' +
-          '<td class="cs-hide-mobile"><span style="font-size:12px; color:var(--text-dim);">' + (isTrashView ? 'In Recycle Bin' : 'Synced (KV)') + '</span></td>' +
+          '<td class="cs-hide-mobile"><span style="font-size:12px; color:var(--text-dim);">' + (isTrashView ? 'In Recycle Bin' : ((d.fileBlob instanceof Blob || d.localOnly) ? 'Local Vault' : 'Synced (KV)')) + '</span></td>' +
           '<td style="text-align:right; white-space:nowrap;">' +
             (isTrashView
               ? '<button class="btn btn-ghost" onclick="event.stopPropagation(); restoreDoc(\'' + d.id + '\')" title="Restore Document" style="font-size:12px; padding:3px 9px; margin-right:6px; color:var(--primary); gap:4px;">↩ Restore</button>' +
@@ -6041,7 +6131,7 @@ function render(){
     if(grid && currentViewMode !== 'table'){
       grid.innerHTML = filtered.map(d => {
         const isSelected = d.id === currentSelectedDocId;
-        const fileUrl = d.fileDataUrl || d.dataUrl;
+        const fileUrl = getDocMediaUrl(d);
         const isImg = fileUrl && ((d.fileType && d.fileType.startsWith('image/')) || fileUrl.startsWith('data:image/'));
         const fMeta = getFileTypeMeta(d);
         const isPdf = isPdfDoc(d);
@@ -6182,8 +6272,17 @@ function openEditModal(doc){
   document.getElementById('f-category').value = doc.category;
   document.getElementById('f-expiry').value = doc.expiry || '';
   document.getElementById('f-notes').value = doc.notes || '';
-  if(doc.fileDataUrl){
-    state.fileData = {dataUrl:doc.fileDataUrl, name:doc.fileName, type:doc.fileType};
+  const existingUrl = getDocMediaUrl(doc);
+  if(existingUrl){
+    state.fileData = {
+      blob: doc.fileBlob || null,
+      dataUrl: doc.fileDataUrl || null,
+      previewUrl: existingUrl,
+      name: doc.fileName || doc.name,
+      type: doc.fileType || (doc.fileBlob && doc.fileBlob.type) || 'application/octet-stream',
+      size: doc.fileSize || (doc.fileBlob ? doc.fileBlob.size : null),
+      localOnly: !!doc.localOnly
+    };
     showFilePreview(state.fileData);
   } else {
     state.fileData = null;
@@ -6193,6 +6292,9 @@ function openEditModal(doc){
   setBodyModalLock(true);
 }
 function closeDocModal(){
+  if(state.fileData && state.fileData._tempPreviewUrl){
+    try{ URL.revokeObjectURL(state.fileData._tempPreviewUrl); }catch(e){}
+  }
   document.getElementById('doc-overlay').classList.remove('show');
   setBodyModalLock(false);
 }
@@ -6206,37 +6308,23 @@ function showFilePreview(fd){
   const box = document.getElementById('file-preview-box');
   box.style.display='flex';
   const isImg = fd.type && fd.type.startsWith('image/');
-  box.innerHTML = `${isImg ? `<img src="${fd.dataUrl}">` : `<div class="fp-ic">${ICONS.pdf}</div>`}
-    <span class="fp-name">${escapeHtml(fd.name)}</span>
+  const thumbUrl = fd.previewUrl || fd.dataUrl;
+  const sizeBadge = fd.size ? ' (' + formatStorageBytes(fd.size) + ')' : '';
+  box.innerHTML = `${isImg && thumbUrl ? `<img src="${thumbUrl}">` : `<div class="fp-ic">${ICONS.pdf}</div>`}
+    <span class="fp-name">${escapeHtml(fd.name + sizeBadge)}</span>
     <span class="fp-remove" onclick="removeFile()">Remove</span>`;
 }
 function removeFile(){
+  if(state.fileData && state.fileData._tempPreviewUrl){
+    try{ URL.revokeObjectURL(state.fileData._tempPreviewUrl); }catch(e){}
+  }
   state.fileData = null;
   resetFilePreview();
 }
 function handleFileSelect(e){
   const file = e.target.files[0];
   if(!file) return;
-  const MAX_FILE_SIZE = 15 * 1024 * 1024; // 15MB safe limit for cloud KV sync
-  if(file.size > MAX_FILE_SIZE){
-    showToast('File too large — keep under 15MB for secure sync', true);
-    e.target.value = '';
-    return;
-  }
-  const reader = new FileReader();
-  reader.onload = function(ev){
-    state.fileData = {
-      dataUrl: ev.target.result,
-      name: file.name,
-      type: file.type || 'application/octet-stream',
-      size: file.size
-    };
-    showFilePreview(state.fileData);
-    if(!document.getElementById('f-name').value){
-      document.getElementById('f-name').value = file.name;
-    }
-  };
-  reader.readAsDataURL(file);
+  loadFileIntoForm(file, false);
 }
 
 async function saveDocument(){
@@ -6255,7 +6343,10 @@ async function saveDocument(){
       targetDoc.userKey = userK;
       targetDoc.updatedAt = new Date().toISOString();
       if(state.fileData){
-        targetDoc.fileDataUrl = state.fileData.dataUrl;
+        revokeDocMediaUrls(targetDoc.id);
+        targetDoc.fileDataUrl = state.fileData.dataUrl || null;
+        targetDoc.fileBlob = state.fileData.blob || null;
+        targetDoc.localOnly = !!state.fileData.localOnly;
         targetDoc.pdfThumbnail = state.fileData.pdfThumbnail || null;
         targetDoc.fileName = state.fileData.name;
         targetDoc.fileType = state.fileData.type;
@@ -6270,7 +6361,9 @@ async function saveDocument(){
       category: category,
       expiry: expiry,
       notes: notes,
-      fileDataUrl: state.fileData ? state.fileData.dataUrl : null,
+      fileDataUrl: state.fileData ? (state.fileData.dataUrl || null) : null,
+      fileBlob: state.fileData ? (state.fileData.blob || null) : null,
+      localOnly: state.fileData ? !!state.fileData.localOnly : false,
       pdfThumbnail: state.fileData ? (state.fileData.pdfThumbnail || null) : null,
       fileName: state.fileData ? state.fileData.name : null,
       fileType: state.fileData ? state.fileData.type : null,
@@ -6291,18 +6384,22 @@ async function saveDocument(){
   currentSelectedDocId = targetDoc ? targetDoc.id : null;
 
   closeDocModal();
+  state.fileData = null;
   render();
   showToast(state.editingId ? 'Document updated!' : 'Document saved successfully!');
 
-  // Persist directly to storage
+  // Persist directly to IndexedDB without re-writing all existing Blobs
+  vaultHasPendingLocalChanges = true;
   if(targetDoc) {
-    await dbPutDoc(targetDoc);
+    const putOk = await dbPutDoc(targetDoc);
+    if(!putOk) await saveDocs();
+  } else {
+    await saveDocs();
   }
-  await saveDocs();
 
-  // Background Cloud Sync
+  // Background Cloud Sync for cloud-eligible docs
   const cloudCfg = getCloudConfig();
-  if(isCloudConfigured(cloudCfg) && cloudCfg.autosync !== false){
+  if(isCloudConfigured(cloudCfg) && cloudCfg.autosync !== false && (!targetDoc || !targetDoc.localOnly)){
     syncVaultToCloud(true);
   }
 }
@@ -6333,7 +6430,7 @@ function openDetail(id){
   const fileBox = document.getElementById('detail-file');
   const dlBtn = document.getElementById('detail-download');
   const viewBtn = document.getElementById('detail-view');
-  const fileUrl = doc.fileDataUrl || doc.dataUrl;
+  const fileUrl = getDocMediaUrl(doc);
 
   if(fileUrl){
     if(dlBtn) dlBtn.style.display='inline-flex';
@@ -6410,7 +6507,7 @@ function openFullscreenPreview(id){
   }
   state.detailId = doc.id;
   currentSelectedDocId = doc.id;
-  const fileUrl = doc.fileDataUrl || doc.dataUrl;
+  const fileUrl = getDocMediaUrl(doc);
 
   const docName = escapeHtml(doc.name || doc.title || 'Document');
   const titleEl = document.getElementById('lightbox-title');
@@ -6453,14 +6550,25 @@ function openFullscreenPreview(id){
       mountPlayableVideo(document.getElementById('lightbox-video-mount'), doc, true);
     } else if(isText){
       if(iconEl) iconEl.innerHTML = '📝';
-      let textContent = '';
-      try {
-        const base64Part = fileUrl.split(',')[1];
-        textContent = decodeURIComponent(escape(atob(base64Part)));
-      } catch(e){
-        try { textContent = atob(fileUrl.split(',')[1]); } catch(e2){ textContent = fileUrl; }
+      if(doc.fileBlob instanceof Blob){
+        bodyEl.innerHTML = '<pre id="lightbox-text-mount" style="width:100%; height:100%; margin:0; padding:24px; background:var(--surface-2); color:var(--text); border-radius:8px; overflow:auto; font-family:monospace; font-size:14px; line-height:1.6; white-space:pre-wrap;">Loading text file...</pre>';
+        doc.fileBlob.text().then(txt => {
+          const el = document.getElementById('lightbox-text-mount');
+          if(el) el.textContent = txt;
+        }).catch(() => {
+          const el = document.getElementById('lightbox-text-mount');
+          if(el) el.textContent = 'Unable to read text file.';
+        });
+      } else {
+        let textContent = '';
+        try {
+          const base64Part = fileUrl.split(',')[1];
+          textContent = decodeURIComponent(escape(atob(base64Part)));
+        } catch(e){
+          try { textContent = atob(fileUrl.split(',')[1]); } catch(e2){ textContent = fileUrl; }
+        }
+        bodyEl.innerHTML = '<pre style="width:100%; height:100%; margin:0; padding:24px; background:var(--surface-2); color:var(--text); border-radius:8px; overflow:auto; font-family:monospace; font-size:14px; line-height:1.6; white-space:pre-wrap;">' + escapeHtml(textContent) + '</pre>';
       }
-      bodyEl.innerHTML = '<pre style="width:100%; height:100%; margin:0; padding:24px; background:var(--surface-2); color:var(--text); border-radius:8px; overflow:auto; font-family:monospace; font-size:14px; line-height:1.6; white-space:pre-wrap;">' + escapeHtml(textContent) + '</pre>';
     } else if(fileUrl){
       if(iconEl) iconEl.innerHTML = (typeof ICONS !== 'undefined' && ICONS.pdf) ? ICONS.pdf : '📁';
       bodyEl.innerHTML = '<div style="text-align:center; color:var(--text); padding:30px;"><div style="font-size:52px; margin-bottom:14px;">📁</div><p style="font-size:16px; margin-bottom:16px;">Attached File: <strong>' + escapeHtml(doc.fileName || doc.name) + '</strong></p><button class="btn btn-primary" onclick="downloadCurrentDoc()">⬇ Download File</button></div>';
@@ -7273,13 +7381,35 @@ async function syncVaultToCloud(isSilent = false, opts = {}){
   if(dot) dot.className = 'cloud-status-dot syncing';
 
   const userK = currentUser._key || userKey(currentUser.name);
-  const docs = state.docs;
+  const allDocs = state.docs || [];
+  const cloudEligibleDocs = allDocs.filter(d => !(d.fileBlob instanceof Blob) && !d.localOnly);
+  const cloudEligibleTrash = (state.trash || []).filter(d => !(d.fileBlob instanceof Blob) && !d.localOnly);
+
+  if(cloudEligibleDocs.length === 0 && allDocs.length > 0 && !opts.allowEmpty){
+    isCloudSyncInProgress = false;
+    if(dot) dot.className = 'cloud-status-dot connected';
+    if(!isSilent) showToast('Large files are saved in your local vault (up to 12 MB auto-syncs to Cloudflare).');
+    return true;
+  }
+
+  // Pack cloud-eligible docs within ~18 MB raw JSON safety budget for Cloudflare KV (25 MB hard cap)
+  const MAX_RAW_SYNC_BYTES = 18 * 1024 * 1024;
+  let runningBytes = 0;
+  const packedDocs = [];
+  for(const d of cloudEligibleDocs){
+    const approx = (d.fileDataUrl ? d.fileDataUrl.length : 0) + (d.pdfThumbnail ? d.pdfThumbnail.length : 0) + 2048;
+    if(packedDocs.length > 0 && runningBytes + approx > MAX_RAW_SYNC_BYTES) continue;
+    runningBytes += approx;
+    packedDocs.push(d);
+  }
+  const localSkippedCount = allDocs.length - packedDocs.length;
+
   const payload = {
     app: 'Keepsafe Vault',
     version: 2,
     user: currentUser,
-    docs: docs,
-    trash: state.trash || [],
+    docs: packedDocs,
+    trash: cloudEligibleTrash,
     exportedAt: new Date().toISOString()
   };
 
@@ -7294,7 +7424,7 @@ async function syncVaultToCloud(isSilent = false, opts = {}){
     if(serializedPayload.length > 20 * 1024 * 1024){
       console.warn('Vault size exceeds 20MB Cloudflare limit:', serializedPayload.length);
       if(dot) dot.className = 'cloud-status-dot warn';
-      if(!isSilent) showToast('Vault size exceeds 20MB limit. Cloud sync paused.', true);
+      if(!isSilent) showToast('Cloud-eligible vault exceeds 20MB limit. Large files remain safely in your local vault.', true);
       return false;
     }
 
@@ -7307,7 +7437,10 @@ async function syncVaultToCloud(isSilent = false, opts = {}){
     vaultHasPendingLocalChanges = false;
     localStorage.setItem(LS_LAST_SYNC, new Date().toISOString());
     updateCloudStatusUI();
-    if(!isSilent) showToast('Cloud sync complete! Securely saved to Cloudflare.');
+    if(!isSilent){
+      const extra = localSkippedCount > 0 ? ' (' + localSkippedCount + ' large local file(s) kept on this device)' : '';
+      showToast('Cloud sync complete!' + extra);
+    }
     return true;
   }catch(err){
     console.error('Cloud Sync failed:', err);
@@ -7412,7 +7545,9 @@ async function pullFromCloudManual(){
 async function exportVaultBackupFile(){
   if(!currentUser) return;
   const userK = currentUser._key || userKey(currentUser.name);
-  const docs = state.docs;
+  const allDocs = state.docs || [];
+  const docs = allDocs.filter(d => !(d.fileBlob instanceof Blob) && !d.localOnly);
+  const skippedCount = allDocs.length - docs.length;
   const payload = {
     app: 'Keepsafe Vault',
     version: 2,
@@ -7431,7 +7566,8 @@ async function exportVaultBackupFile(){
     document.body.appendChild(a);
     a.click();
     a.remove();
-    showToast('Backup file downloaded! You can save it to Google Drive, OneDrive, or USB.');
+    const note = skippedCount > 0 ? ` (${skippedCount} large >12MB local file(s) omitted — download them individually)` : '';
+    showToast('Backup file downloaded!' + note);
   }catch(err){
     showToast('Export failed: ' + err.message, true);
   }
@@ -7718,26 +7854,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
 function handleDroppedFile(file){
   if(!file) return;
-  const MAX_FILE_SIZE = 15 * 1024 * 1024; // 15MB safe limit for cloud KV sync
-  if(file.size > MAX_FILE_SIZE){
-    showToast('File too large — keep under 15MB for secure sync', true);
-    return;
-  }
-  const nameField = document.getElementById('f-name');
-  if(nameField && !nameField.value) {
-    nameField.value = file.name.replace(/\.[^/.]+$/, '');
-  }
-  const reader = new FileReader();
-  reader.onload = ev => {
-    state.fileData = {
-      name: file.name,
-      type: file.type || 'application/octet-stream',
-      size: file.size,
-      dataUrl: ev.target.result
-    };
-    showFilePreview(state.fileData);
-  };
-  reader.readAsDataURL(file);
+  loadFileIntoForm(file, true);
 }
 
 function filterByStarred(){
@@ -8006,9 +8123,9 @@ let pdfjsRetryAttempts = 0;
 
 function isPdfDoc(doc){
   if(!doc) return false;
-  const fileUrl = doc.fileDataUrl || doc.dataUrl || '';
+  const fileUrl = getDocMediaUrl(doc) || '';
   if(!fileUrl) return false;
-  const mime = (doc.fileType || '').toLowerCase();
+  const mime = (doc.fileType || (doc.fileBlob && doc.fileBlob.type) || '').toLowerCase();
   const fname = ((doc.fileName || '') + ' ' + (doc.name || '') + ' ' + (doc.title || '')).toLowerCase();
   if(mime === 'application/pdf' || mime.includes('/pdf')) return true;
   if(fileUrl.startsWith('data:application/pdf')) return true;
@@ -8046,6 +8163,7 @@ function dataUrlToUint8Array(dataUrl){
 
 function getPdfBlobUrl(doc){
   if(!doc) return null;
+  if(doc.fileBlob instanceof Blob) return getDocMediaUrl(doc);
   if(pdfBlobUrlCache.has(doc.id)) return pdfBlobUrlCache.get(doc.id);
   const fileUrl = doc.fileDataUrl || doc.dataUrl;
   if(!fileUrl) return null;
@@ -8062,8 +8180,14 @@ function getPdfBlobUrl(doc){
   }
 }
 
-async function openPdfJsDocument(fileUrl){
+async function openPdfJsDocument(docOrUrl){
   if(typeof pdfjsLib === 'undefined') throw new Error('PDF.js not loaded');
+  if(docOrUrl && typeof docOrUrl === 'object' && docOrUrl.fileBlob instanceof Blob){
+    const buf = await docOrUrl.fileBlob.arrayBuffer();
+    return await pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
+  }
+  const fileUrl = (docOrUrl && typeof docOrUrl === 'object') ? getDocMediaUrl(docOrUrl) : docOrUrl;
+  if(!fileUrl) throw new Error('No PDF data');
   if(fileUrl.startsWith('data:')){
     const bytes = dataUrlToUint8Array(fileUrl);
     if(!bytes || bytes.length === 0) throw new Error('Invalid PDF data');
@@ -8078,7 +8202,7 @@ async function getPdfThumbnailUrl(doc){
   if(pdfThumbCache.has(doc.id)) return pdfThumbCache.get(doc.id);
   if(pdfThumbPending.has(doc.id)) return pdfThumbPending.get(doc.id);
 
-  const fileUrl = doc.fileDataUrl || doc.dataUrl;
+  const fileUrl = getDocMediaUrl(doc);
   if(!fileUrl || !isPdfDoc(doc)) return null;
 
   if(typeof pdfjsLib === 'undefined'){
@@ -8095,7 +8219,7 @@ async function getPdfThumbnailUrl(doc){
 
   const task = (async () => {
     try {
-      const pdfDoc = await openPdfJsDocument(fileUrl);
+      const pdfDoc = await openPdfJsDocument(doc);
       const page = await pdfDoc.getPage(1);
 
       const viewport = page.getViewport({ scale: 0.6 });
@@ -8147,7 +8271,7 @@ async function getPdfThumbnailUrl(doc){
 
 async function renderPdfViewer(mountEl, doc, isFullscreen, zoomScale){
   if(!mountEl || !doc) return;
-  const fileUrl = doc.fileDataUrl || doc.dataUrl;
+  const fileUrl = getDocMediaUrl(doc);
   if(!fileUrl){
     mountEl.innerHTML = '<div style="padding:24px; color:var(--text-dim); text-align:center;">No PDF file data found.</div>';
     return;
@@ -8172,7 +8296,7 @@ async function renderPdfViewer(mountEl, doc, isFullscreen, zoomScale){
   mountEl.innerHTML = '<div style="padding:24px; color:var(--text-dim); text-align:center; font-size:13px;">Rendering PDF pages...</div>';
 
   try {
-    const pdfDoc = await openPdfJsDocument(fileUrl);
+    const pdfDoc = await openPdfJsDocument(doc);
     if(!document.body.contains(mountEl)) return;
 
     const total = pdfDoc.numPages || 1;
@@ -8245,8 +8369,8 @@ const videoThumbPending = new Map();
 
 function isVideoDoc(doc){
   if(!doc) return false;
-  const fileUrl = doc.fileDataUrl || doc.dataUrl || '';
-  const mime = (doc.fileType || '').toLowerCase();
+  const fileUrl = getDocMediaUrl(doc) || '';
+  const mime = (doc.fileType || (doc.fileBlob && doc.fileBlob.type) || '').toLowerCase();
   const fname = ((doc.fileName || '') + ' ' + (doc.name || '') + ' ' + (doc.title || '')).toLowerCase();
   if(mime.startsWith('video/') || fileUrl.startsWith('data:video/')) return true;
   if(/\.(mp4|webm|mov|m4v|ogg|ogv|3gp|mkv)(\b|$)/i.test(fname)) return true;
@@ -8275,9 +8399,10 @@ function getVideoMimeType(doc){
 
 async function getPlayableVideoUrl(doc){
   if(!doc) return null;
+  if(doc.fileBlob instanceof Blob) return getDocMediaUrl(doc);
   if(videoBlobUrlCache.has(doc.id)) return videoBlobUrlCache.get(doc.id);
   if(videoBlobPending.has(doc.id)) return videoBlobPending.get(doc.id);
-  const fileUrl = doc.fileDataUrl || doc.dataUrl;
+  const fileUrl = getDocMediaUrl(doc);
   if(!fileUrl) return null;
   if(fileUrl.startsWith('blob:') || fileUrl.startsWith('http')) return fileUrl;
 

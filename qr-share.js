@@ -597,13 +597,18 @@
     try {
       const resolvedMime = inferMimeFromName(entry.meta.name, entry.meta.mimeType || entry.blob.type);
       const typedBlob = entry.blob.type === resolvedMime ? entry.blob : new Blob([entry.blob], { type: resolvedMime });
+      const inlineMax = typeof INLINE_DATAURL_MAX_BYTES !== 'undefined' ? INLINE_DATAURL_MAX_BYTES : 12 * 1024 * 1024;
+      const isLarge = typedBlob.size > inlineMax;
 
-      const dataUrl = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = () => reject(new Error('Failed to read file'));
-        reader.readAsDataURL(typedBlob);
-      });
+      let dataUrl = null;
+      if (!isLarge) {
+        dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error('Failed to read file'));
+          reader.readAsDataURL(typedBlob);
+        });
+      }
 
       const userK = currentUser._key || (typeof userKey === 'function' ? userKey(currentUser.name) : currentUser.name);
       const cat = (state.category && !['__all__', '__starred__', '__trash__'].includes(state.category))
@@ -618,6 +623,8 @@
         expiry: '',
         notes: 'Received via QR Share',
         fileDataUrl: dataUrl,
+        fileBlob: isLarge ? typedBlob : null,
+        localOnly: isLarge,
         fileName: entry.meta.name,
         fileType: resolvedMime,
         fileSize: entry.meta.size || entry.blob.size,
@@ -627,11 +634,15 @@
       };
 
       state.docs.unshift(newDoc);
-      if (typeof dbPutDoc === 'function') await dbPutDoc(newDoc);
-      if (typeof saveDocs === 'function') await saveDocs();
+      if (typeof vaultHasPendingLocalChanges !== 'undefined') vaultHasPendingLocalChanges = true;
+      if (typeof dbPutDoc === 'function') {
+        await dbPutDoc(newDoc);
+      } else if (typeof saveDocs === 'function') {
+        await saveDocs();
+      }
       if (typeof render === 'function') render();
 
-      if (typeof syncVaultToCloud === 'function' && entry.blob.size <= 15 * 1024 * 1024) {
+      if (typeof syncVaultToCloud === 'function' && !isLarge) {
         syncVaultToCloud(true);
       }
 
