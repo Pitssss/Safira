@@ -108,52 +108,188 @@
     min-height:100vh;
   }
 
-  /* ---------- Auth screens ---------- */
+  /* ---------- Auth screens (Royal Sapphire Brand Split) ---------- */
   .gate{
     min-height:100vh;
     display:flex;
     align-items:center;
     justify-content:center;
-    padding:32px 20px;
+    padding:28px 20px;
     position:relative;
     overflow:hidden;
-    background:radial-gradient(ellipse at 50% 0%, rgba(59,130,246,0.12) 0%, transparent 60%), radial-gradient(ellipse at 80% 100%, rgba(99,102,241,0.08) 0%, transparent 50%), var(--bg);
+    background:var(--bg);
   }
-  /* Animated background orbs */
-  .gate::before, .gate::after{
-    content:"";
-    position:absolute;
-    border-radius:50%;
-    filter:blur(90px);
-    opacity:0.25;
-    animation:float 12s ease-in-out infinite;
-    pointer-events:none;
-  }
-  .gate::before{
-    width:500px; height:500px;
-    background:radial-gradient(circle, #3B82F6 0%, transparent 70%);
-    top:-15%; left:-10%;
-    animation-delay:0s;
-  }
-  .gate::after{
-    width:400px; height:400px;
-    background:radial-gradient(circle, #6366F1 0%, transparent 70%);
-    bottom:-15%; right:-10%;
-    animation-delay:-6s;
-  }
-  @keyframes float{
-    0%, 100%{ transform:translate(0,0) scale(1); }
-    33%{ transform:translate(30px,-20px) scale(1.05); }
-    66%{ transform:translate(-20px,15px) scale(0.95); }
-  }
-
   .gate-card{
     width:100%;
     max-width:420px;
     text-align:center;
     position:relative;
     z-index:2;
-    animation:fadeSlideUp 0.5s cubic-bezier(0.16,1,0.3,1) both;
+    animation:fadeSlideUp 0.45s cubic-bezier(0.16,1,0.3,1) both;
+  }
+  .gate-card.auth-split-card{
+    max-width:920px;
+    width:100%;
+    min-height:540px;
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    border-radius:20px;
+    overflow:hidden;
+    border:1px solid var(--border);
+    box-shadow:0 28px 70px rgba(0, 0, 0, 0.55);
+    text-align:left;
+    background:var(--surface);
+  }
+  :root[data-theme="light"] .gate-card.auth-split-card{
+    box-shadow:0 24px 60px rgba(15, 23, 42, 0.14);
+  }
+  .auth-brand-pane{
+    background:linear-gradient(155deg, #1E3299 0%, #192B82 55%, #132169 100%);
+    padding:40px 38px;
+    display:flex;
+    flex-direction:column;
+    justify-content:space-between;
+    position:relative;
+    overflow:hidden;
+    color:#FFFFFF;
+  }
+  .auth-brand-watermark{
+    position:absolute;
+    right:-56px;
+    top:50%;
+    transform:translateY(-50%);
+    width:340px;
+    height:340px;
+    opacity:0.1;
+    pointer-events:none;
+  }
+  .auth-brand-logo{
+    display:inline-flex;
+    align-items:center;
+    gap:10px;
+    position:relative;
+    z-index:2;
+  }
+  .auth-brand-pane .safira-wordmark{
+    color:#FFFFFF !important;
+    font-size:23px;
+  }
+  .auth-brand-pane .safira-i::after{
+    background:#FFFFFF !important;
+  }
+  .auth-brand-hero{
+    position:relative;
+    z-index:2;
+    margin:32px 0;
+  }
+  .auth-brand-hero h2{
+    font-size:32px;
+    font-weight:800;
+    line-height:1.16;
+    letter-spacing:-0.03em;
+    color:#FFFFFF;
+    margin:0 0 12px 0;
+  }
+  .auth-brand-hero p{
+    font-size:14.5px;
+    line-height:1.55;
+    color:rgba(243, 239, 228, 0.78);
+    margin:0;
+    max-width:300px;
+  }
+  .auth-brand-pills{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    flex-wrap:wrap;
+    position:relative;
+    z-index:2;
+  }
+  .auth-brand-pill{
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    padding:6px 12px;
+    border-radius:999px;
+    background:rgba(255, 255, 255, 0.1);
+    border:1px solid rgba(255, 255, 255, 0.16);
+    color:rgba(255, 255, 255, 0.92);
+    font-size:11.5px;
+    font-weight:600;
+  }
+  .auth-form-pane{
+    background:var(--surface);
+    padding:38px 42px;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+  }
+  .auth-form-pane h1{
+    font-size:24px;
+    font-weight:700;
+    margin:0 0 18px 0;
+    color:var(--text);
+    letter-spacing:-0.025em;
+  }
+  .auth-label{
+    display:block;
+    font-size:12px;
+    font-weight:500;
+    color:var(--text-dim);
+    margin-bottom:6px;
+  }
+  .auth-input-wrap{
+    position:relative;
+    margin-bottom:14px;
+  }
+  .auth-input-wrap input[type="password"]{
+    padding-right:40px;
+  }
+  .auth-submit-btn{
+    background:#3B62F6;
+    color:#FFFFFF;
+    border-radius:9px;
+    padding:11px 16px;
+    font-size:13.5px;
+    font-weight:600;
+    box-shadow:0 6px 18px rgba(59, 98, 246, 0.28);
+  }
+  .auth-submit-btn:hover{
+    background:#4E72F8;
+    box-shadow:0 8px 22px rgba(59, 98, 246, 0.38);
+    transform:translateY(-1px);
+  }
+  .auth-submit-btn .btn-spinner{
+    border-color:rgba(255,255,255,0.3);
+    border-top-color:#FFFFFF;
+  }
+  .auth-strength-row{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    margin:-6px 0 12px 0;
+  }
+  .auth-strength-row .strength-bar{
+    flex:1;
+    margin-top:0;
+  }
+  .auth-strength-row .strength-label{
+    margin-top:0;
+    min-width:44px;
+    text-align:right;
+  }
+  .auth-form-pane .recover-bar{
+    margin-top:16px;
+    padding-top:14px;
+    border-top:1px solid var(--border-soft);
+  }
+  .auth-form-pane .recover-trigger-btn{
+    width:100%;
+    justify-content:center;
+    border-style:solid;
+    border-color:var(--border);
+    border-radius:9px;
+    padding:10px 14px;
   }
   @keyframes fadeSlideUp{
     from{ opacity:0; transform:translateY(24px); }
@@ -300,25 +436,25 @@
 
   /* Auth tab switcher */
   .auth-tabs{
-    display:flex; gap:0; margin-bottom:28px;
+    display:flex; gap:4px; margin-bottom:24px;
     background:var(--surface-2);
-    border:1px solid var(--border-soft);
-    border-radius:var(--radius-s);
-    padding:3px;
+    border:1px solid var(--border);
+    border-radius:10px;
+    padding:4px;
     position:relative;
   }
   .auth-tab{
-    flex:1; padding:9px 16px; text-align:center;
-    font-size:13.5px; font-weight:600;
-    color:var(--text-faint); cursor:pointer;
-    border-radius:4px;
-    transition:color .2s ease, background .2s ease;
+    flex:1; padding:8px 14px; text-align:center;
+    font-size:13px; font-weight:600;
+    color:var(--text-dim); cursor:pointer;
+    border-radius:7px;
+    transition:color .2s ease, background .2s ease, box-shadow .2s ease;
     position:relative; z-index:2;
     border:none; background:none;
     font-family:inherit;
   }
-  .auth-tab:hover{color:var(--text-dim);}
-  .auth-tab.active{color:var(--text); background:var(--surface-3);}
+  .auth-tab:hover{color:var(--text);}
+  .auth-tab.active{color:#FFFFFF; background:#3B62F6; box-shadow:0 2px 10px rgba(59, 98, 246, 0.35);}
 
   /* Strength meter */
   .strength-bar{
@@ -693,6 +829,29 @@
     .gate{padding:16px;}
     .gate-card{max-width:100%;}
     .auth-glass{padding:28px 20px 24px 20px;}
+    .gate-card.auth-split-card{
+      grid-template-columns:1fr;
+      min-height:auto;
+      max-width:440px;
+      border-radius:16px;
+    }
+    .auth-brand-pane{
+      padding:24px 22px;
+      gap:16px;
+    }
+    .auth-brand-hero{
+      margin:12px 0;
+    }
+    .auth-brand-hero h2{
+      font-size:22px;
+      margin-bottom:6px;
+    }
+    .auth-brand-hero p{
+      font-size:13px;
+    }
+    .auth-form-pane{
+      padding:26px 22px;
+    }
   }
 
   @keyframes sheetSlideUp{
@@ -2512,10 +2671,15 @@
 <body>
 <!-- ============ SIGN UP GATE ============ -->
 <div class="gate" id="gate-signup" style="display:none;">
-  <div class="gate-card">
-    <div class="auth-glass">
-      <div class="brand-logo" style="justify-content:center; margin-bottom:18px; pointer-events:none;">
-        <div class="brand-icon-box">
+  <div class="gate-card auth-split-card">
+    <!-- Left Royal Sapphire Brand Pane -->
+    <div class="auth-brand-pane">
+      <svg class="auth-brand-watermark" viewBox="0 0 128 128" fill="none" aria-hidden="true">
+        <path d="M102 22H41.5L17 46.5L41.5 71H64V57H47.5L37 46.5L47.5 36H102V22Z" fill="#FFFFFF"/>
+        <path d="M26 106H86.5L111 81.5L86.5 57H64V71H80.5L91 81.5L80.5 92H26V106Z" fill="#8EA6FF"/>
+      </svg>
+      <div class="auth-brand-logo">
+        <div class="brand-icon-box" style="box-shadow:0 6px 18px rgba(0,0,0,0.22); border:1px solid rgba(255,255,255,0.16);">
           <svg width="36" height="36" viewBox="0 0 128 128" fill="none">
             <rect width="128" height="128" rx="28" fill="#1D2F8F"/>
             <path d="M102 22H41.5L17 46.5L41.5 71H64V57H47.5L37 46.5L47.5 36H102V22Z" fill="#F3EFE4"/>
@@ -2524,71 +2688,89 @@
         </div>
         <span class="safira-wordmark">saf<span class="safira-i">i</span>ra</span>
       </div>
-      <div class="dial" id="dial-signup"><div class="pin"></div></div>
-      <h1>Create your vault</h1>
-      <p class="sub">Sign up to keep your important documents safe — everything stays in your browser.</p>
-
-      <div class="auth-tabs">
-        <button class="auth-tab active" onclick="showSignup()">Sign Up</button>
-        <button class="auth-tab" onclick="showLogin()">Log In</button>
+      <div class="auth-brand-hero">
+        <h2>Your private vault,<br>encrypted locally.</h2>
+        <p>Zero-knowledge storage that stays on your device.</p>
       </div>
+      <div class="auth-brand-pills">
+        <span class="auth-brand-pill">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M8 1.5L2.5 3.8V7.6C2.5 11.1 4.85 14.2 8 15C11.15 14.2 13.5 11.1 13.5 7.6V3.8L8 1.5Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M5.7 8.1L7.3 9.7L10.5 6.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          AES-256 Encrypted
+        </span>
+        <span class="auth-brand-pill">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><rect x="2" y="2" width="4.5" height="4.5" rx="1" stroke="currentColor" stroke-width="1.3"/><rect x="9.5" y="2" width="4.5" height="4.5" rx="1" stroke="currentColor" stroke-width="1.3"/><rect x="2" y="9.5" width="4.5" height="4.5" rx="1" stroke="currentColor" stroke-width="1.3"/><path d="M9.5 9.5H11.5V11.5H9.5V9.5ZM12 9.5H14V11.5H12V9.5ZM9.5 12H11.5V14H9.5V12ZM12 12H14V14H12V12Z" fill="currentColor"/></svg>
+          QR Share
+        </span>
+      </div>
+    </div>
+
+    <!-- Right Form Pane -->
+    <div class="auth-form-pane">
+      <div class="auth-tabs">
+        <button type="button" class="auth-tab" onclick="showLogin()">Log In</button>
+        <button type="button" class="auth-tab active" onclick="showSignup()">Sign Up</button>
+      </div>
+
+      <h1>Create your vault</h1>
 
       <form onsubmit="event.preventDefault(); handleSignup();" style="margin:0;">
-      <div class="auth-field">
-        <input type="text" id="signup-name" placeholder="Full name" autocomplete="name">
-        <svg class="field-icon" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="5" r="3" stroke="currentColor" stroke-width="1.3"/><path d="M2 14C2 11.2 4.7 9 8 9C11.3 9 14 11.2 14 14" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
-      </div>
+        <label class="auth-label" for="signup-name">Full name</label>
+        <div class="auth-input-wrap">
+          <input type="text" id="signup-name" placeholder="Full name" autocomplete="name">
+        </div>
 
-      <div class="auth-field">
-        <input type="email" id="signup-email" placeholder="Email (optional)" autocomplete="email">
-        <svg class="field-icon" viewBox="0 0 16 16" fill="none"><rect x="1.5" y="3" width="13" height="10" rx="1.5" stroke="currentColor" stroke-width="1.2"/><path d="M2 4L8 9L14 4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </div>
+        <label class="auth-label" for="signup-email">Email (optional)</label>
+        <div class="auth-input-wrap">
+          <input type="email" id="signup-email" placeholder="you@example.com" autocomplete="email">
+        </div>
 
-      <div class="auth-field">
-        <input type="password" id="signup-pass" placeholder="Password" autocomplete="new-password" oninput="updateStrength(this.value)">
-        <svg class="field-icon" viewBox="0 0 16 16" fill="none"><rect x="3" y="7" width="10" height="7" rx="1.4" stroke="currentColor" stroke-width="1.2"/><path d="M5 7V5C5 3.3 6.3 2 8 2C9.7 2 11 3.3 11 5V7" stroke="currentColor" stroke-width="1.2"/></svg>
-        <button class="pass-toggle" type="button" onclick="togglePassVis(this)" tabindex="-1">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M1.5 8C2.6 5.3 5.1 3.5 8 3.5C10.9 3.5 13.4 5.3 14.5 8C13.4 10.7 10.9 12.5 8 12.5C5.1 12.5 2.6 10.7 1.5 8Z" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.2"/></svg>
+        <label class="auth-label" for="signup-pass">Password</label>
+        <div class="auth-input-wrap">
+          <input type="password" id="signup-pass" placeholder="Create password" autocomplete="new-password" oninput="updateStrength(this.value)">
+          <button class="pass-toggle" type="button" onclick="togglePassVis(this)" tabindex="-1" aria-label="Toggle password visibility">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M1.5 8C2.6 5.3 5.1 3.5 8 3.5C10.9 3.5 13.4 5.3 14.5 8C13.4 10.7 10.9 12.5 8 12.5C5.1 12.5 2.6 10.7 1.5 8Z" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.2"/></svg>
+          </button>
+        </div>
+
+        <div class="auth-strength-row">
+          <div class="strength-bar" id="strength-bar">
+            <div class="strength-seg"></div>
+            <div class="strength-seg"></div>
+            <div class="strength-seg"></div>
+            <div class="strength-seg"></div>
+          </div>
+          <div class="strength-label" id="strength-label"></div>
+        </div>
+
+        <label class="auth-label" for="signup-pass-confirm">Confirm password</label>
+        <div class="auth-input-wrap">
+          <input type="password" id="signup-pass-confirm" placeholder="Confirm password" autocomplete="new-password" onkeydown="if(event.key==='Enter')handleSignup()">
+          <button class="pass-toggle" type="button" onclick="togglePassVis(this)" tabindex="-1" aria-label="Toggle password visibility">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M1.5 8C2.6 5.3 5.1 3.5 8 3.5C10.9 3.5 13.4 5.3 14.5 8C13.4 10.7 10.9 12.5 8 12.5C5.1 12.5 2.6 10.7 1.5 8Z" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.2"/></svg>
+          </button>
+        </div>
+
+        <button type="submit" class="btn auth-submit-btn btn-block" id="signup-btn">
+          <span class="btn-spinner"></span>
+          <span class="btn-text">Create account</span>
         </button>
-      </div>
-
-      <div class="strength-bar" id="strength-bar">
-        <div class="strength-seg"></div>
-        <div class="strength-seg"></div>
-        <div class="strength-seg"></div>
-        <div class="strength-seg"></div>
-      </div>
-      <div class="strength-label" id="strength-label"></div>
-
-      <div class="auth-field" style="margin-top:10px;">
-        <input type="password" id="signup-pass-confirm" placeholder="Confirm password" autocomplete="new-password" onkeydown="if(event.key==='Enter')handleSignup()">
-        <svg class="field-icon" viewBox="0 0 16 16" fill="none"><rect x="3" y="7" width="10" height="7" rx="1.4" stroke="currentColor" stroke-width="1.2"/><path d="M5 7V5C5 3.3 6.3 2 8 2C9.7 2 11 3.3 11 5V7" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="10.5" r="1" fill="currentColor"/></svg>
-        <button class="pass-toggle" type="button" onclick="togglePassVis(this)" tabindex="-1">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M1.5 8C2.6 5.3 5.1 3.5 8 3.5C10.9 3.5 13.4 5.3 14.5 8C13.4 10.7 10.9 12.5 8 12.5C5.1 12.5 2.6 10.7 1.5 8Z" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.2"/></svg>
-        </button>
-      </div>
-
-      <button type="submit" class="btn btn-primary btn-block" id="signup-btn">
-        <span class="btn-spinner"></span>
-        <span class="btn-text">Create account</span>
-      </button>
       </form>
       <div class="gate-error" id="signup-error"></div>
-
-      <div class="hint-row">
-        <span>🔒</span>
-        <span>Your data never leaves this browser. No server, no cloud — just your device. If you clear browser data, your vault is gone forever.</span>
-      </div>
     </div>
   </div>
 </div>
 
 <!-- ============ LOG IN GATE ============ -->
 <div class="gate" id="gate-login" style="display:flex;">
-  <div class="gate-card">
-    <div class="auth-glass">
-      <div class="brand-logo" style="justify-content:center; margin-bottom:18px; pointer-events:none;">
-        <div class="brand-icon-box">
+  <div class="gate-card auth-split-card">
+    <!-- Left Royal Sapphire Brand Pane -->
+    <div class="auth-brand-pane">
+      <svg class="auth-brand-watermark" viewBox="0 0 128 128" fill="none" aria-hidden="true">
+        <path d="M102 22H41.5L17 46.5L41.5 71H64V57H47.5L37 46.5L47.5 36H102V22Z" fill="#FFFFFF"/>
+        <path d="M26 106H86.5L111 81.5L86.5 57H64V71H80.5L91 81.5L80.5 92H26V106Z" fill="#8EA6FF"/>
+      </svg>
+      <div class="auth-brand-logo">
+        <div class="brand-icon-box" style="box-shadow:0 6px 18px rgba(0,0,0,0.22); border:1px solid rgba(255,255,255,0.16);">
           <svg width="36" height="36" viewBox="0 0 128 128" fill="none">
             <rect width="128" height="128" rx="28" fill="#1D2F8F"/>
             <path d="M102 22H41.5L17 46.5L41.5 71H64V57H47.5L37 46.5L47.5 36H102V22Z" fill="#F3EFE4"/>
@@ -2597,47 +2779,60 @@
         </div>
         <span class="safira-wordmark">saf<span class="safira-i">i</span>ra</span>
       </div>
-      <div class="dial" id="dial-login"><div class="pin"></div></div>
-      <h1>Welcome back</h1>
-      <p class="sub">Log in to access your document vault.</p>
-
-      <div class="auth-tabs">
-        <button class="auth-tab" onclick="showSignup()">Sign Up</button>
-        <button class="auth-tab active" onclick="showLogin()">Log In</button>
+      <div class="auth-brand-hero">
+        <h2>Your private vault,<br>encrypted locally.</h2>
+        <p>Zero-knowledge storage that stays on your device.</p>
       </div>
+      <div class="auth-brand-pills">
+        <span class="auth-brand-pill">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M8 1.5L2.5 3.8V7.6C2.5 11.1 4.85 14.2 8 15C11.15 14.2 13.5 11.1 13.5 7.6V3.8L8 1.5Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M5.7 8.1L7.3 9.7L10.5 6.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          AES-256 Encrypted
+        </span>
+        <span class="auth-brand-pill">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><rect x="2" y="2" width="4.5" height="4.5" rx="1" stroke="currentColor" stroke-width="1.3"/><rect x="9.5" y="2" width="4.5" height="4.5" rx="1" stroke="currentColor" stroke-width="1.3"/><rect x="2" y="9.5" width="4.5" height="4.5" rx="1" stroke="currentColor" stroke-width="1.3"/><path d="M9.5 9.5H11.5V11.5H9.5V9.5ZM12 9.5H14V11.5H12V9.5ZM9.5 12H11.5V14H9.5V12ZM12 12H14V14H12V12Z" fill="currentColor"/></svg>
+          QR Share
+        </span>
+      </div>
+    </div>
+
+    <!-- Right Form Pane -->
+    <div class="auth-form-pane">
+      <div class="auth-tabs">
+        <button type="button" class="auth-tab active" onclick="showLogin()">Log In</button>
+        <button type="button" class="auth-tab" onclick="showSignup()">Sign Up</button>
+      </div>
+
+      <h1>Welcome back</h1>
 
       <form onsubmit="event.preventDefault(); handleLogin();" style="margin:0;">
-      <div class="auth-field">
-        <input type="text" id="login-name" placeholder="Your name" autocomplete="username" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('login-pass').focus();}">
-        <svg class="field-icon" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="5" r="3" stroke="currentColor" stroke-width="1.3"/><path d="M2 14C2 11.2 4.7 9 8 9C11.3 9 14 11.2 14 14" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
-      </div>
+        <label class="auth-label" for="login-name">Full name</label>
+        <div class="auth-input-wrap">
+          <input type="text" id="login-name" placeholder="Full name" autocomplete="username" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('login-pass').focus();}">
+        </div>
 
-      <div class="auth-field">
-        <input type="password" id="login-pass" placeholder="Password" autocomplete="current-password" onkeydown="if(event.key==='Enter')handleLogin()">
-        <svg class="field-icon" viewBox="0 0 16 16" fill="none"><rect x="3" y="7" width="10" height="7" rx="1.4" stroke="currentColor" stroke-width="1.2"/><path d="M5 7V5C5 3.3 6.3 2 8 2C9.7 2 11 3.3 11 5V7" stroke="currentColor" stroke-width="1.2"/></svg>
-        <button class="pass-toggle" type="button" onclick="togglePassVis(this)" tabindex="-1">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M1.5 8C2.6 5.3 5.1 3.5 8 3.5C10.9 3.5 13.4 5.3 14.5 8C13.4 10.7 10.9 12.5 8 12.5C5.1 12.5 2.6 10.7 1.5 8Z" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.2"/></svg>
+        <label class="auth-label" for="login-pass">Password</label>
+        <div class="auth-input-wrap">
+          <input type="password" id="login-pass" placeholder="Enter password" autocomplete="current-password" onkeydown="if(event.key==='Enter')handleLogin()">
+          <button class="pass-toggle" type="button" onclick="togglePassVis(this)" tabindex="-1" aria-label="Toggle password visibility">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M1.5 8C2.6 5.3 5.1 3.5 8 3.5C10.9 3.5 13.4 5.3 14.5 8C13.4 10.7 10.9 12.5 8 12.5C5.1 12.5 2.6 10.7 1.5 8Z" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.2"/></svg>
+          </button>
+        </div>
+
+        <div class="remember-row">
+          <label class="remember-check">
+            <input type="checkbox" id="remember-me" checked>
+            Remember me
+          </label>
+          <a class="forgot-link" onclick="showReset()">Forgot password?</a>
+        </div>
+
+        <button type="submit" class="btn auth-submit-btn btn-block" id="login-btn">
+          <span class="btn-spinner"></span>
+          <span class="btn-text">Log in</span>
         </button>
-      </div>
-
-      <div class="remember-row">
-        <label class="remember-check">
-          <input type="checkbox" id="remember-me" checked>
-          Remember me
-        </label>
-        <a class="forgot-link" onclick="showReset()">Forgot password?</a>
-      </div>
-
-      <button type="submit" class="btn btn-primary btn-block" id="login-btn">
-        <span class="btn-spinner"></span>
-        <span class="btn-text">Log in</span>
-      </button>
       </form>
       <div class="gate-error" id="login-error"></div>
 
-      <div class="gate-foot">
-        <span style="color:var(--text-faint);">Don't have an account?</span> <a onclick="showSignup()">Sign up</a>
-      </div>
       <div class="recover-bar">
         <button type="button" class="recover-trigger-btn" onclick="openGateRecoverModal()">
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M2.5 8a5.5 5.5 0 019.4-3.9L13.5 6M13.5 1.5v4.5H9" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M13.5 8a5.5 5.5 0 01-9.4 3.9L2.5 10M2.5 14.5v-4.5H7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
@@ -4058,7 +4253,8 @@ async function handleSignup(){
   }
 
   btn.classList.remove('loading');
-  document.getElementById('dial-signup').classList.add('spin');
+  const dialSignupEl = document.getElementById('dial-signup');
+  if(dialSignupEl) dialSignupEl.classList.add('spin');
 
   currentUser = users[key];
   currentUser._key = key;
