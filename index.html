@@ -2843,15 +2843,105 @@
   </div>
 </div>
 
-<!-- ============ RESET CONFIRM ============ -->
+<!-- ============ RESET PASSWORD ============ -->
 <div class="gate" id="gate-reset" style="display:none;">
-  <div class="gate-card">
-    <div class="auth-glass">
-      <div class="dial"><div class="pin" style="background:var(--bad); box-shadow:0 0 10px rgba(201,104,79,.6)"></div></div>
-      <h1>Reset vault?</h1>
-      <p class="sub">This permanently deletes every document, all accounts, and passwords from this browser. This can't be undone.</p>
-      <button class="btn btn-block" style="background:var(--bad); color:#fff; margin-bottom:10px;" onclick="handleReset()">Yes, delete everything</button>
-      <button class="btn btn-ghost btn-block" onclick="showLogin()">Cancel</button>
+  <div class="gate-card auth-split-card">
+    <!-- Left Royal Sapphire Brand Pane -->
+    <div class="auth-brand-pane">
+      <svg class="auth-brand-watermark" viewBox="0 0 128 128" fill="none" aria-hidden="true">
+        <path d="M102 22H41.5L17 46.5L41.5 71H64V57H47.5L37 46.5L47.5 36H102V22Z" fill="#FFFFFF"/>
+        <path d="M26 106H86.5L111 81.5L86.5 57H64V71H80.5L91 81.5L80.5 92H26V106Z" fill="#8EA6FF"/>
+      </svg>
+      <div class="auth-brand-logo">
+        <div class="brand-icon-box" style="box-shadow:0 6px 18px rgba(0,0,0,0.22); border:1px solid rgba(255,255,255,0.16);">
+          <svg width="36" height="36" viewBox="0 0 128 128" fill="none">
+            <rect width="128" height="128" rx="28" fill="#1D2F8F"/>
+            <path d="M102 22H41.5L17 46.5L41.5 71H64V57H47.5L37 46.5L47.5 36H102V22Z" fill="#F3EFE4"/>
+            <path d="M26 106H86.5L111 81.5L86.5 57H64V71H80.5L91 81.5L80.5 92H26V106Z" fill="#8EA6FF"/>
+          </svg>
+        </div>
+        <span class="safira-wordmark">saf<span class="safira-i">i</span>ra</span>
+      </div>
+      <div class="auth-brand-hero">
+        <h2>Reset your vault<br>password.</h2>
+        <p>Set a new password on this trusted device without deleting your local files.</p>
+      </div>
+      <div class="auth-brand-pills">
+        <span class="auth-brand-pill">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M8 1.5L2.5 3.8V7.6C2.5 11.1 4.85 14.2 8 15C11.15 14.2 13.5 11.1 13.5 7.6V3.8L8 1.5Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M5.7 8.1L7.3 9.7L10.5 6.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          AES-256 Encrypted
+        </span>
+        <span class="auth-brand-pill">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M8 2.5A5.5 5.5 0 1 0 13.5 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M10.5 2.5H13.5V5.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Local Recovery
+        </span>
+      </div>
+    </div>
+
+    <!-- Right Form Pane -->
+    <div class="auth-form-pane">
+      <div style="margin-bottom:14px;">
+        <button type="button" onclick="showLogin()" style="background:none; border:none; padding:0; color:var(--text-dim); font-size:12.5px; font-weight:600; cursor:pointer; display:inline-flex; align-items:center; gap:5px;">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M10 3L5 8L10 13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Back to Log In
+        </button>
+      </div>
+
+      <h1>Reset password</h1>
+
+      <form onsubmit="event.preventDefault(); handleForgotPasswordReset();" style="margin:0;">
+        <label class="auth-label" for="forgot-name">Account name</label>
+        <div class="auth-input-wrap">
+          <input type="text" id="forgot-name" placeholder="Your account name" autocomplete="username">
+        </div>
+
+        <label class="auth-label" for="forgot-email">Email (if set during signup)</label>
+        <div class="auth-input-wrap">
+          <input type="email" id="forgot-email" placeholder="Leave blank if none was set" autocomplete="email">
+        </div>
+
+        <label class="auth-label" for="forgot-new-pass">New password</label>
+        <div class="auth-input-wrap">
+          <input type="password" id="forgot-new-pass" placeholder="Enter new password" autocomplete="new-password" oninput="updateForgotStrength(this.value)">
+          <button class="pass-toggle" type="button" onclick="togglePassVis(this)" tabindex="-1" aria-label="Toggle password visibility">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M1.5 8C2.6 5.3 5.1 3.5 8 3.5C10.9 3.5 13.4 5.3 14.5 8C13.4 10.7 10.9 12.5 8 12.5C5.1 12.5 2.6 10.7 1.5 8Z" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.2"/></svg>
+          </button>
+        </div>
+
+        <div class="auth-strength-row">
+          <div class="strength-bar" id="forgot-strength-bar">
+            <div class="strength-seg"></div>
+            <div class="strength-seg"></div>
+            <div class="strength-seg"></div>
+            <div class="strength-seg"></div>
+          </div>
+          <div class="strength-label" id="forgot-strength-label"></div>
+        </div>
+
+        <label class="auth-label" for="forgot-confirm-pass">Confirm new password</label>
+        <div class="auth-input-wrap">
+          <input type="password" id="forgot-confirm-pass" placeholder="Confirm new password" autocomplete="new-password" onkeydown="if(event.key==='Enter')handleForgotPasswordReset()">
+          <button class="pass-toggle" type="button" onclick="togglePassVis(this)" tabindex="-1" aria-label="Toggle password visibility">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M1.5 8C2.6 5.3 5.1 3.5 8 3.5C10.9 3.5 13.4 5.3 14.5 8C13.4 10.7 10.9 12.5 8 12.5C5.1 12.5 2.6 10.7 1.5 8Z" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.2"/></svg>
+          </button>
+        </div>
+
+        <button type="submit" class="btn auth-submit-btn btn-block" id="forgot-btn">
+          <span class="btn-spinner"></span>
+          <span class="btn-text">Update Password</span>
+        </button>
+      </form>
+      <div class="gate-error" id="forgot-error"></div>
+
+      <div class="recover-bar">
+        <button type="button" class="recover-trigger-btn" onclick="openGateRecoverModal()">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M2.5 8a5.5 5.5 0 019.4-3.9L13.5 6M13.5 1.5v4.5H9" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M13.5 8a5.5 5.5 0 01-9.4 3.9L2.5 10M2.5 14.5v-4.5H7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+          Restore from Cloud or .vault Backup
+        </button>
+        <div style="margin-top:10px; text-align:center;">
+          <a onclick="confirmWipeBrowserVault()" style="font-size:11.5px; color:var(--bad); cursor:pointer; text-decoration:underline; opacity:0.85;">Wipe local browser data</a>
+        </div>
+      </div>
     </div>
   </div>
 </div>
@@ -4162,6 +4252,28 @@ function showReset(){
   hideAllGates();
   const gate = document.getElementById('gate-reset');
   if(gate) gate.style.display='flex';
+  const card = document.querySelector('#gate-reset .gate-card');
+  if(card){
+    card.style.animation='none';
+    card.offsetHeight;
+    card.style.animation='';
+  }
+  const loginNameEl = document.getElementById('login-name');
+  const forgotNameEl = document.getElementById('forgot-name');
+  const forgotEmailEl = document.getElementById('forgot-email');
+  const forgotPass1 = document.getElementById('forgot-new-pass');
+  const forgotPass2 = document.getElementById('forgot-confirm-pass');
+  const forgotErr = document.getElementById('forgot-error');
+  if(forgotNameEl) forgotNameEl.value = (loginNameEl && loginNameEl.value.trim()) ? loginNameEl.value.trim() : '';
+  if(forgotEmailEl) forgotEmailEl.value = '';
+  if(forgotPass1) forgotPass1.value = '';
+  if(forgotPass2) forgotPass2.value = '';
+  if(forgotErr) forgotErr.textContent = '';
+  updateForgotStrength('');
+  setTimeout(()=>{
+    if(forgotNameEl && !forgotNameEl.value) forgotNameEl.focus();
+    else if(forgotPass1) forgotPass1.focus();
+  }, 100);
 }
 
 /* ================= AUTH ================= */
@@ -4188,6 +4300,26 @@ function updateStrength(pass){
   });
   label.textContent = pass.length > 0 ? labels[Math.min(score-1, 3)] || '' : '';
   label.style.color = pass.length > 0 ? colors[Math.min(score-1, 3)] : 'var(--text-faint)';
+}
+
+function updateForgotStrength(pass){
+  const segs = document.querySelectorAll('#forgot-strength-bar .strength-seg');
+  const label = document.getElementById('forgot-strength-label');
+  let score = 0;
+  if(pass.length >= 4) score++;
+  if(pass.length >= 8) score++;
+  if(/[A-Z]/.test(pass) && /[a-z]/.test(pass)) score++;
+  if(/[^a-zA-Z0-9]/.test(pass)) score++;
+
+  const colors = ['var(--bad)','var(--warn)','var(--brass)','var(--ok)'];
+  const labels = ['Weak','Fair','Good','Strong'];
+  segs.forEach((seg, i) => {
+    seg.style.background = i < score ? colors[Math.min(score-1, 3)] : 'var(--surface-3)';
+  });
+  if(label){
+    label.textContent = pass.length > 0 ? (labels[Math.min(score-1, 3)] || '') : '';
+    label.style.color = pass.length > 0 ? colors[Math.min(score-1, 3)] : 'var(--text-faint)';
+  }
 }
 
 // Toggle password visibility
@@ -4419,6 +4551,85 @@ async function handleLogin(){
     }
   }catch(e){
     console.log('Background cloud refresh note:', e);
+  }
+}
+
+async function handleForgotPasswordReset(){
+  const name = (document.getElementById('forgot-name')?.value || '').trim();
+  const email = (document.getElementById('forgot-email')?.value || '').trim();
+  const p1 = document.getElementById('forgot-new-pass')?.value || '';
+  const p2 = document.getElementById('forgot-confirm-pass')?.value || '';
+  const err = document.getElementById('forgot-error');
+  const btn = document.getElementById('forgot-btn');
+
+  if(!name){ err.textContent = 'Please enter your account name.'; return; }
+  if(p1.length < 4){ err.textContent = 'New password must be at least 4 characters.'; return; }
+  if(p1 !== p2){ err.textContent = 'Passwords do not match.'; return; }
+
+  const key = userKey(name);
+  const users = getUsers();
+  const user = users[key];
+  if(!user){
+    err.textContent = 'No local account found for that name on this browser. Try Restore from .vault Backup or Sign Up.';
+    return;
+  }
+  if(user.email && user.email.trim()){
+    if(email.toLowerCase() !== user.email.trim().toLowerCase()){
+      err.textContent = 'Please enter the email address registered with this account.';
+      return;
+    }
+  }
+
+  err.textContent = '';
+  if(btn) btn.classList.add('loading');
+
+  try{
+    const newHash = await sha256(p1);
+    users[key].passHash = newHash;
+    users[key].updatedAt = new Date().toISOString();
+    saveUsers(users);
+
+    // Re-encrypt local docs to cloud if cloud sync is configured & local docs exist
+    try{
+      const cfg = getCloudConfig();
+      const localDocs = await dbGetAllDocs(key) || [];
+      if(isCloudConfigured(cfg) && localDocs.length > 0){
+        let localTrash = [];
+        try{ localTrash = JSON.parse(localStorage.getItem('keepsafe_trash_' + key) || '[]'); }catch(e){}
+        const payload = {
+          app: 'Keepsafe Vault',
+          version: 2,
+          user: users[key],
+          docs: localDocs,
+          trash: localTrash,
+          exportedAt: new Date().toISOString()
+        };
+        const encrypted = await encryptVaultPayload(payload, newHash);
+        const prov = cfg.provider || (cfg.cfUrl ? 'cloudflare' : (cfg.url && cfg.url.includes('supabase') ? 'supabase' : 'cloudflare'));
+        if(prov === 'cloudflare') await pushToCloudflare(cfg, key, encrypted);
+        else await pushToSupabase(cfg, key, encrypted);
+        localStorage.setItem(LS_LAST_SYNC, new Date().toISOString());
+      }
+    }catch(syncErr){
+      console.warn('Password reset cloud re-sync notice:', syncErr);
+    }
+
+    showLogin();
+    const loginName = document.getElementById('login-name');
+    const loginPass = document.getElementById('login-pass');
+    if(loginName) loginName.value = user.name || name;
+    if(loginPass) loginPass.focus();
+    showToast('Password updated! Log in with your new password.');
+  } catch(e) {
+    err.textContent = 'Could not update password: ' + (e.message || 'Please try again.');
+  } finally {
+    if(btn) btn.classList.remove('loading');
+  }
+}
+
+function confirmWipeBrowserVault(){
+  if(confirm('This will permanently delete all local accounts and documents stored in this browser. Continue?')){
+    handleReset();
   }
 }
 
