@@ -3,10 +3,16 @@
 
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#1D2F8F" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Safira Quick Share</title>
   <link rel="icon" type="image/svg+xml"
     href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4IiB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCIgZmlsbD0ibm9uZSI+CiAgPHJlY3Qgd2lkdGg9IjEyOCIgaGVpZ2h0PSIxMjgiIHJ4PSIyOCIgZmlsbD0iIzFEMkY4RiIvPgogIDxwYXRoIGQ9Ik0xMDIgMjJINDEuNUwxNyA0Ni41TDQxLjUgNzFINjRWNTdINDcuNUwzNyA0Ni41TDQ3LjUgMzZIMTAyVjIyWiIgZmlsbD0iI0YzRUZFNCIvPgogIDxwYXRoIGQ9Ik0yNiAxMDZIODYuNUwxMTEgODEuNUw4Ni41IDU3SDY0VjcxSDgwLjVMOTEgODEuNUw4MC41IDkySDI2VjEwNloiIGZpbGw9IiM4RUE2RkYiLz4KPC9zdmc+">
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
   <style>
     :root {
       --bg: #111317;
@@ -14,10 +20,16 @@
       --surface-2: #1B1E25;
       --surface-3: #232731;
       --border: rgba(255, 255, 255, 0.08);
+      --border-soft: rgba(255, 255, 255, 0.05);
       --text: #F1F5F9;
       --text-dim: #94A3B8;
+      --text-faint: #64748B;
       --primary: #3B62F6;
       --primary-hover: #4E72F8;
+      --sapphire-1: #1E3299;
+      --sapphire-2: #192B82;
+      --sapphire-3: #132169;
+      --gold: #E0A526;
       --ok: #10B981;
       --warn: #F59E0B;
       --bad: #EF4444;
@@ -25,70 +37,154 @@
 
     * {
       box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
     }
 
     body {
-      margin: 0;
-      padding: 20px 14px;
       min-height: 100vh;
-      background: radial-gradient(ellipse at 50% 0%, rgba(29, 47, 143, 0.25), transparent 60%), var(--bg);
+      min-height: 100dvh;
+      padding: max(16px, env(safe-area-inset-top)) 14px max(18px, env(safe-area-inset-bottom)) 14px;
+      background:
+        radial-gradient(ellipse 80% 45% at 50% 0%, rgba(30, 50, 153, 0.36), transparent 65%),
+        var(--bg);
       color: var(--text);
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       display: flex;
       align-items: center;
       justify-content: center;
+      -webkit-font-smoothing: antialiased;
     }
 
-    .card {
+    h1,
+    h2,
+    h3,
+    .wordmark {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    .shell {
       width: 100%;
       max-width: 460px;
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 22px 20px;
-      box-shadow: 0 24px 56px rgba(0, 0, 0, 0.6);
+      border-radius: 22px;
+      overflow: hidden;
+      box-shadow: 0 28px 64px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.04);
     }
 
-    .brand {
+    /* Royal Sapphire Hero Header */
+    .hero-banner {
+      position: relative;
+      overflow: hidden;
+      padding: 20px 20px 18px;
+      background: linear-gradient(155deg, var(--sapphire-1) 0%, var(--sapphire-2) 55%, var(--sapphire-3) 100%);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      color: #FFFFFF;
+    }
+
+    .hero-watermark {
+      position: absolute;
+      right: -28px;
+      top: -18px;
+      width: 165px;
+      height: 165px;
+      opacity: 0.11;
+      pointer-events: none;
+    }
+
+    .hero-top {
+      position: relative;
+      z-index: 2;
       display: flex;
       align-items: center;
-      gap: 11px;
-      margin-bottom: 16px;
+      justify-content: space-between;
+      gap: 12px;
     }
 
-    .brand-dot {
-      width: 38px;
-      height: 38px;
+    .brand-lockup {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-icon {
+      width: 36px;
+      height: 36px;
       border-radius: 10px;
-      background: #1D2F8F;
       overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
+      flex-shrink: 0;
       display: flex;
       align-items: center;
       justify-content: center;
-      flex-shrink: 0;
-      box-shadow: 0 4px 12px rgba(29, 47, 143, 0.4);
     }
 
-    h1 {
-      font-size: 18px;
+    .wordmark {
+      font-size: 21px;
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      color: #FFFFFF;
+      line-height: 1;
+    }
+
+    .wordmark-i {
+      position: relative;
+      display: inline-block;
+    }
+
+    .wordmark-dot {
+      position: absolute;
+      top: -1px;
+      left: 50%;
+      width: 5.5px;
+      height: 5.5px;
+      background: var(--gold);
+      transform: translateX(-50%) rotate(45deg);
+      border-radius: 1px;
+    }
+
+    .quick-share-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      font-size: 11px;
       font-weight: 700;
-      margin: 0;
-      letter-spacing: -0.02em;
+      color: #F8FAFC;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
     }
 
-    .sub {
+    .device-route {
+      position: relative;
+      z-index: 2;
+      margin: 10px 0 14px;
       font-size: 12.5px;
-      color: var(--text-dim);
-      margin: 3px 0 0;
+      font-weight: 500;
+      color: rgba(243, 239, 228, 0.85);
+      display: flex;
+      align-items: center;
+      gap: 6px;
     }
 
     .status-row {
+      position: relative;
+      z-index: 2;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
       flex-wrap: wrap;
-      margin: 14px 0;
     }
 
     .status-pill {
@@ -97,19 +193,49 @@
       gap: 8px;
       padding: 7px 12px;
       border-radius: 999px;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
+      background: rgba(11, 16, 32, 0.52);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
       font-size: 12.5px;
       font-weight: 600;
+      color: #F8FAFC;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--warn);
+      box-shadow: 0 0 8px rgba(245, 158, 11, 0.75);
+      animation: dotPulse 1.6s ease-in-out infinite;
+      flex-shrink: 0;
+    }
+
+    .dot.ok {
+      background: var(--ok);
+      box-shadow: 0 0 9px rgba(16, 185, 129, 0.85);
+      animation: none;
+    }
+
+    .dot.bad {
+      background: var(--bad);
+      box-shadow: 0 0 9px rgba(239, 68, 68, 0.85);
+      animation: none;
+    }
+
+    @keyframes dotPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
     }
 
     .relay-badge {
       display: none;
       padding: 5px 10px;
       border-radius: 999px;
-      background: rgba(245, 158, 11, 0.16);
-      border: 1px solid rgba(245, 158, 11, 0.4);
-      color: #FCD34D;
+      background: rgba(245, 158, 11, 0.22);
+      border: 1px solid rgba(245, 158, 11, 0.5);
+      color: #FDE68A;
       font-size: 11px;
       font-weight: 700;
     }
@@ -120,82 +246,176 @@
       gap: 5px;
     }
 
-    .dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--warn);
-    }
-
-    .dot.ok {
-      background: var(--ok);
-      box-shadow: 0 0 8px rgba(16, 185, 129, 0.6);
-    }
-
-    .dot.bad {
-      background: var(--bad);
+    /* Dark Graphite Card Body */
+    .card-body {
+      padding: 18px 18px 16px;
     }
 
     .wake-warn {
       display: none;
       padding: 10px 12px;
-      border-radius: 10px;
-      background: rgba(245, 158, 11, 0.12);
-      border: 1px solid rgba(245, 158, 11, 0.35);
+      border-radius: 12px;
+      background: rgba(245, 158, 11, 0.11);
+      border: 1px solid rgba(245, 158, 11, 0.34);
       color: #FDE68A;
-      font-size: 12.5px;
-      margin-bottom: 12px;
-      line-height: 1.4;
+      font-size: 12px;
+      font-weight: 500;
+      margin-bottom: 14px;
+      line-height: 1.45;
     }
 
     .wake-warn.show {
       display: block;
     }
 
+    /* Elevated Picker Card */
     .picker-label {
+      position: relative;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      min-height: 112px;
-      border: 1.5px dashed rgba(99, 154, 248, 0.45);
-      border-radius: 14px;
-      background: rgba(59, 98, 246, 0.08);
-      padding: 18px;
+      min-height: 142px;
+      border: 1.5px dashed rgba(99, 154, 248, 0.42);
+      border-radius: 16px;
+      background:
+        radial-gradient(ellipse at 50% 0%, rgba(59, 98, 246, 0.16), transparent 72%),
+        var(--surface-2);
+      padding: 20px 16px;
       text-align: center;
       cursor: pointer;
       margin-bottom: 14px;
-      transition: border-color 0.15s ease, background 0.15s ease;
+      transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+    }
+
+    .picker-label:active {
+      transform: scale(0.99);
     }
 
     .picker-label:hover {
-      border-color: rgba(99, 154, 248, 0.8);
-      background: rgba(59, 98, 246, 0.14);
+      border-color: rgba(99, 154, 248, 0.78);
+      background:
+        radial-gradient(ellipse at 50% 0%, rgba(59, 98, 246, 0.24), transparent 72%),
+        var(--surface-2);
     }
 
     .picker-label input {
       display: none;
     }
 
+    .picker-icon-badge {
+      width: 44px;
+      height: 44px;
+      border-radius: 13px;
+      background: rgba(59, 98, 246, 0.16);
+      border: 1px solid rgba(99, 154, 248, 0.34);
+      color: #93C5FD;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 11px;
+    }
+
+    .picker-title {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 6px;
+    }
+
+    .picker-chips {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+      margin-top: 2px;
+    }
+
+    .picker-chip {
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--surface-3);
+      border: 1px solid var(--border-soft);
+      color: var(--text-dim);
+      font-size: 11px;
+      font-weight: 500;
+    }
+
+    /* Queue Header & Rich File Cards */
+    .queue-head {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+      padding: 0 2px;
+    }
+
+    .queue-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-dim);
+      letter-spacing: 0.01em;
+    }
+
+    .queue-clear {
+      border: none;
+      background: transparent;
+      color: var(--text-dim);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 4px 8px;
+      border-radius: 6px;
+    }
+
+    .queue-clear:hover {
+      color: #FCA5A5;
+      background: rgba(239, 68, 68, 0.1);
+    }
+
     .file-list {
       display: flex;
       flex-direction: column;
       gap: 8px;
-      max-height: 240px;
+      max-height: 248px;
       overflow-y: auto;
       margin-bottom: 14px;
     }
 
     .file-item {
       display: flex;
-      justify-content: space-between;
       align-items: center;
-      gap: 10px;
-      padding: 10px 12px;
-      border-radius: 12px;
+      gap: 11px;
+      padding: 9px 10px;
+      border-radius: 13px;
       background: var(--surface-2);
       border: 1px solid var(--border);
-      font-size: 13px;
+    }
+
+    .file-thumb {
+      width: 44px;
+      height: 44px;
+      border-radius: 9px;
+      background: var(--surface-3);
+      border: 1px solid var(--border-soft);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      flex-shrink: 0;
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      color: #93C5FD;
+    }
+
+    .file-thumb img,
+    .file-thumb video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
     }
 
     .file-info {
@@ -208,6 +428,8 @@
       text-overflow: ellipsis;
       white-space: nowrap;
       font-weight: 600;
+      font-size: 13px;
+      color: var(--text);
       display: block;
     }
 
@@ -219,32 +441,35 @@
     }
 
     .file-remove {
-      width: 30px;
-      height: 30px;
-      border-radius: 8px;
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
       border: 1px solid var(--border);
       background: var(--surface-3);
       color: var(--text-dim);
-      font-size: 14px;
+      font-size: 13px;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
+      transition: color 0.15s ease, border-color 0.15s ease;
     }
 
     .file-remove:hover {
       color: #FCA5A5;
-      border-color: rgba(239, 68, 68, 0.4);
+      border-color: rgba(239, 68, 68, 0.45);
     }
 
+    /* Primary Button */
     .btn {
       width: 100%;
-      min-height: 48px;
+      min-height: 52px;
       border: none;
-      border-radius: 12px;
-      background: linear-gradient(135deg, #3B62F6, #4F46E5);
-      color: #fff;
+      border-radius: 13px;
+      background: linear-gradient(135deg, #3B62F6 0%, #2748D8 100%);
+      color: #FFFFFF;
+      font-family: 'Plus Jakarta Sans', sans-serif;
       font-size: 14.5px;
       font-weight: 700;
       cursor: pointer;
@@ -252,30 +477,45 @@
       align-items: center;
       justify-content: center;
       gap: 8px;
+      box-shadow: 0 8px 22px rgba(59, 98, 246, 0.34);
+      transition: transform 0.12s ease, opacity 0.15s ease, filter 0.15s ease;
+    }
+
+    .btn:active:not(:disabled) {
+      transform: scale(0.985);
     }
 
     .btn:disabled {
-      opacity: 0.45;
+      background: var(--surface-3);
+      color: var(--text-faint);
+      box-shadow: none;
+      opacity: 0.72;
       cursor: not-allowed;
     }
 
+    /* Progress Card */
     .progress-wrap {
-      margin-top: 16px;
+      margin-top: 14px;
       display: none;
+      padding: 12px 14px;
+      border-radius: 13px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
     }
 
     .progress-bar {
-      height: 8px;
+      height: 7px;
       border-radius: 999px;
       background: var(--surface-3);
       overflow: hidden;
-      border: 1px solid var(--border);
     }
 
     .progress-fill {
       height: 100%;
       width: 0%;
+      border-radius: 999px;
       background: linear-gradient(90deg, #3B62F6, #10B981);
+      box-shadow: 0 0 10px rgba(59, 98, 246, 0.45);
       transition: width 0.12s linear;
     }
 
@@ -283,15 +523,18 @@
       display: flex;
       justify-content: space-between;
       font-size: 12px;
+      font-weight: 600;
       color: var(--text-dim);
       margin-top: 8px;
+      font-variant-numeric: tabular-nums;
     }
 
+    /* Receive Card (Two-Way QR Download) */
     .receive-card {
       background: var(--surface-2);
       border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 16px;
+      border-radius: 15px;
+      padding: 15px;
       display: flex;
       flex-direction: column;
       gap: 12px;
@@ -300,13 +543,14 @@
     .receive-preview {
       width: 100%;
       max-height: 220px;
-      border-radius: 10px;
+      border-radius: 11px;
       background: var(--surface-3);
+      border: 1px solid var(--border-soft);
       display: flex;
       align-items: center;
       justify-content: center;
       overflow: hidden;
-      min-height: 86px;
+      min-height: 92px;
       color: var(--text-dim);
       font-weight: 700;
       font-size: 13px;
@@ -322,107 +566,170 @@
 
     .error-box {
       display: none;
-      padding: 12px;
-      border-radius: 10px;
+      padding: 12px 13px;
+      border-radius: 11px;
       background: rgba(239, 68, 68, 0.14);
       border: 1px solid rgba(239, 68, 68, 0.35);
       color: #FCA5A5;
-      font-size: 13px;
+      font-size: 12.5px;
       margin-top: 12px;
       line-height: 1.45;
+    }
+
+    /* Security Footer Strip */
+    .card-foot {
+      padding: 11px 18px 14px;
+      border-top: 1px solid var(--border-soft);
+      background: rgba(0, 0, 0, 0.16);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      font-size: 11.5px;
+      color: var(--text-faint);
+      font-weight: 500;
     }
   </style>
 </head>
 
 <body>
-  <div class="card">
-    <div class="brand">
-      <div class="brand-dot">
-        <svg width="38" height="38" viewBox="0 0 128 128" fill="none">
-          <rect width="128" height="128" rx="28" fill="#1D2F8F" />
-          <path d="M102 22H41.5L17 46.5L41.5 71H64V57H47.5L37 46.5L47.5 36H102V22Z" fill="#F3EFE4" />
-          <path d="M26 106H86.5L111 81.5L86.5 57H64V71H80.5L91 81.5L80.5 92H26V106Z" fill="#8EA6FF" />
-        </svg>
-      </div>
-      <div>
-        <h1 id="page-title">Safira Quick Share</h1>
-        <p class="sub" id="device-label">Detecting device...</p>
-      </div>
-    </div>
+  <div class="shell">
+    <!-- Royal Sapphire Brand Hero -->
+    <div class="hero-banner">
+      <svg class="hero-watermark" viewBox="0 0 128 128" fill="none" aria-hidden="true">
+        <path d="M102 22H41.5L17 46.5L41.5 71H64V57H47.5L37 46.5L47.5 36H102V22Z" fill="#FFFFFF" />
+        <path d="M26 106H86.5L111 81.5L86.5 57H64V71H80.5L91 81.5L80.5 92H26V106Z" fill="#8EA6FF" />
+      </svg>
 
-    <div class="status-row">
-      <div class="status-pill">
-        <span class="dot" id="status-dot"></span>
-        <span id="status-text">Connecting to Safira...</span>
-      </div>
-      <span class="relay-badge" id="relay-badge">Relay mode</span>
-    </div>
-
-    <div class="wake-warn" id="wake-warn">
-      Keep your screen unlocked and stay on this tab until the transfer finishes.
-    </div>
-
-    <div id="session-prompt-area" style="display:none; margin-bottom:14px;">
-      <a id="back-to-vault-btn" href="/"
-        style="display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:48px; margin-bottom:14px; border-radius:12px; background:linear-gradient(135deg, #3B62F6, #4F46E5); color:#fff; font-weight:700; font-size:15px; text-decoration:none;">
-        ← Open My Safira Vault
-      </a>
-      <div style="border-top:1px solid var(--border); padding-top:12px;">
-        <p style="font-size:12.5px; color:var(--text-dim); margin:0 0 10px 0; line-height:1.45;">
-          Or paste a Safira Share Link / Session Code:
-        </p>
-        <input type="text" id="manual-session-input" placeholder="https://safira-1.onrender.com/s/..."
-          style="width:100%; padding:12px 14px; border-radius:10px; border:1px solid var(--border); background:var(--surface-2); color:var(--text); font-size:14px; margin-bottom:10px; outline:none;" />
-        <button class="btn" id="manual-connect-btn" type="button"
-          style="background:var(--surface-2); border:1px solid var(--border);">Connect to Session</button>
-      </div>
-    </div>
-
-    <!-- Standard Send Mode (Phone -> Safira Vault) -->
-    <div id="send-area" style="display:none;">
-      <label class="picker-label">
-        <strong style="font-size:15px; margin-bottom:4px;">Tap to choose photos, videos, or files</strong>
-        <span style="font-size:12.5px; color:var(--text-dim);">Original quality preserved · Multiple files supported</span>
-        <input type="file" id="file-input" multiple accept="image/*,video/*,*/*" />
-      </label>
-
-      <div class="file-list" id="file-list"></div>
-
-      <button class="btn" id="send-btn" disabled>Send Files</button>
-
-      <div class="progress-wrap" id="progress-wrap">
-        <div class="progress-bar">
-          <div class="progress-fill" id="progress-fill"></div>
+      <div class="hero-top">
+        <div class="brand-lockup">
+          <div class="brand-icon">
+            <svg width="36" height="36" viewBox="0 0 128 128" fill="none">
+              <rect width="128" height="128" rx="28" fill="#1D2F8F" />
+              <path d="M102 22H41.5L17 46.5L41.5 71H64V57H47.5L37 46.5L47.5 36H102V22Z" fill="#F3EFE4" />
+              <path d="M26 106H86.5L111 81.5L86.5 57H64V71H80.5L91 81.5L80.5 92H26V106Z" fill="#8EA6FF" />
+            </svg>
+          </div>
+          <span class="wordmark">saf<span class="wordmark-i">i<span class="wordmark-dot"></span></span>ra</span>
         </div>
-        <div class="progress-meta">
-          <span id="progress-pct">0%</span>
-          <span id="progress-speed">0 MB/s</span>
+        <span class="quick-share-tag">Quick Share</span>
+      </div>
+
+      <div class="device-route" id="device-label">Detecting device...</div>
+
+      <div class="status-row">
+        <div class="status-pill">
+          <span class="dot" id="status-dot"></span>
+          <span id="status-text">Connecting to Safira...</span>
+        </div>
+        <span class="relay-badge" id="relay-badge">Relay mode</span>
+      </div>
+    </div>
+
+    <div class="card-body">
+      <div class="wake-warn" id="wake-warn">
+        Keep your screen unlocked and stay on this tab until the transfer finishes.
+      </div>
+
+      <!-- Direct Page Prompt (No Session in URL) -->
+      <div id="session-prompt-area" style="display:none; margin-bottom:10px;">
+        <a id="back-to-vault-btn" href="/"
+          style="display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:50px; margin-bottom:14px; border-radius:13px; background:linear-gradient(135deg, #3B62F6, #2748D8); color:#fff; font-weight:700; font-size:14.5px; text-decoration:none; box-shadow:0 8px 20px rgba(59,98,246,0.3);">
+          ← Open My Safira Vault
+        </a>
+        <div style="border-top:1px solid var(--border); padding-top:14px;">
+          <p style="font-size:12.5px; color:var(--text-dim); margin:0 0 10px 0; line-height:1.45;">
+            Or paste a Safira Share Link / Session Code:
+          </p>
+          <input type="text" id="manual-session-input" placeholder="https://safira-1.onrender.com/s/..."
+            style="width:100%; padding:12px 14px; border-radius:11px; border:1px solid var(--border); background:var(--surface-2); color:var(--text); font-size:14px; margin-bottom:10px; outline:none;" />
+          <button class="btn" id="manual-connect-btn" type="button"
+            style="background:var(--surface-2); border:1px solid var(--border); box-shadow:none; color:var(--text);">Connect to Session</button>
         </div>
       </div>
-    </div>
 
-    <!-- Two-Way Download Mode (Safira Vault -> Phone) -->
-    <div id="receive-area" style="display:none;">
-      <div class="receive-card">
-        <div class="receive-preview" id="rx-preview">Waiting for incoming file from Safira...</div>
-        <div>
-          <div style="font-size:14.5px; font-weight:700; word-break:break-word;" id="rx-file-name">Waiting for approval...</div>
-          <div style="font-size:12px; color:var(--text-dim); margin-top:3px;" id="rx-file-meta">Tap Accept on your Safira desktop/host screen</div>
+      <!-- Standard Send Mode (Phone -> Safira Vault) -->
+      <div id="send-area" style="display:none;">
+        <label class="picker-label">
+          <div class="picker-icon-badge">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="17 8 12 3 7 8" />
+              <line x1="12" y1="3" x2="12" y2="15" />
+            </svg>
+          </div>
+          <span class="picker-title">Choose photos, videos, or files</span>
+          <div class="picker-chips">
+            <span class="picker-chip">Original Quality</span>
+            <span class="picker-chip">Multi-File</span>
+            <span class="picker-chip">Encrypted P2P</span>
+          </div>
+          <input type="file" id="file-input" multiple accept="image/*,video/*,*/*" />
+        </label>
+
+        <div class="queue-head" id="file-queue-head">
+          <span class="queue-title" id="file-queue-title">Selected Files (0)</span>
+          <button type="button" class="queue-clear" id="clear-files-btn">Clear all</button>
         </div>
-        <div class="progress-wrap" id="rx-progress-wrap" style="margin-top:0;">
+        <div class="file-list" id="file-list"></div>
+
+        <button class="btn" id="send-btn" disabled>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="22" y1="2" x2="11" y2="13" />
+            <polygon points="22 2 15 22 11 13 2 9 22 2" />
+          </svg>
+          <span id="send-btn-text">Send Files</span>
+        </button>
+
+        <div class="progress-wrap" id="progress-wrap">
           <div class="progress-bar">
-            <div class="progress-fill" id="rx-progress-fill"></div>
+            <div class="progress-fill" id="progress-fill"></div>
           </div>
           <div class="progress-meta">
-            <span id="rx-progress-pct">0%</span>
-            <span id="rx-progress-speed">0 MB/s</span>
+            <span id="progress-pct">0%</span>
+            <span id="progress-speed">0 MB/s</span>
           </div>
         </div>
-        <button class="btn" id="rx-save-btn" style="display:none;">Save / Download File</button>
       </div>
+
+      <!-- Two-Way Download Mode (Safira Vault -> Phone) -->
+      <div id="receive-area" style="display:none;">
+        <div class="receive-card">
+          <div class="receive-preview" id="rx-preview">Waiting for incoming file from Safira...</div>
+          <div>
+            <div style="font-size:14.5px; font-weight:700; word-break:break-word;" id="rx-file-name">Waiting for approval...</div>
+            <div style="font-size:12px; color:var(--text-dim); margin-top:3px;" id="rx-file-meta">Tap Accept on your Safira desktop/host screen</div>
+          </div>
+          <div class="progress-wrap" id="rx-progress-wrap" style="margin-top:0; display:none;">
+            <div class="progress-bar">
+              <div class="progress-fill" id="rx-progress-fill"></div>
+            </div>
+            <div class="progress-meta">
+              <span id="rx-progress-pct">0%</span>
+              <span id="rx-progress-speed">0 MB/s</span>
+            </div>
+          </div>
+          <button class="btn" id="rx-save-btn" style="display:none;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            <span>Save / Download File</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="error-box" id="error-box"></div>
     </div>
 
-    <div class="error-box" id="error-box"></div>
+    <div class="card-foot">
+      <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
+        <rect x="3" y="7" width="10" height="7" rx="1.5" stroke="currentColor" stroke-width="1.3" />
+        <path d="M5.5 7V5C5.5 3.6 6.6 2.5 8 2.5C9.4 2.5 10.5 3.6 10.5 5V7" stroke="currentColor" stroke-width="1.3" />
+      </svg>
+      <span>Peer-to-Peer WebRTC · Original Quality · No App Needed</span>
+    </div>
   </div>
 
   <script>
@@ -449,15 +756,19 @@
     const sendArea = document.getElementById('send-area');
     const receiveArea = document.getElementById('receive-area');
     const fileInput = document.getElementById('file-input');
+    const fileQueueHead = document.getElementById('file-queue-head');
+    const fileQueueTitle = document.getElementById('file-queue-title');
+    const clearFilesBtn = document.getElementById('clear-files-btn');
     const fileListEl = document.getElementById('file-list');
     const sendBtn = document.getElementById('send-btn');
+    const sendBtnText = document.getElementById('send-btn-text');
     const progressWrap = document.getElementById('progress-wrap');
     const progressFill = document.getElementById('progress-fill');
     const progressPct = document.getElementById('progress-pct');
     const progressSpeed = document.getElementById('progress-speed');
     const errorBox = document.getElementById('error-box');
 
-    let selectedFiles = [];
+    let selectedFiles = []; // [{ file, previewUrl }]
     let ws = null;
     let pc = null;
     let dc = null;
@@ -470,6 +781,7 @@
     let reconnectTimer = null;
     let reconnectAttempts = 0;
     let terminalClose = false;
+    let peerDeviceName = '';
 
     // Two-way receive state
     let rxMeta = null;
@@ -506,8 +818,15 @@
 
     const deviceName = detectDeviceName();
     function refreshHeaderLabel() {
-      document.getElementById('device-label').textContent =
-        (sessionDirection === 'send' ? 'Receiving on: ' : 'Sending from: ') + deviceName;
+      const labelEl = document.getElementById('device-label');
+      if (!labelEl) return;
+      if (peerDeviceName) {
+        labelEl.textContent = sessionDirection === 'send'
+          ? `${peerDeviceName} → ${deviceName}`
+          : `${deviceName} → ${peerDeviceName}`;
+      } else {
+        labelEl.textContent = (sessionDirection === 'send' ? 'Receiving on: ' : 'Sending from: ') + deviceName;
+      }
     }
     refreshHeaderLabel();
 
@@ -550,6 +869,21 @@
       if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
       if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
       return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+    }
+
+    function getThumbBadgeStyle(file) {
+      const ext = (file.name || '').split('.').pop().slice(0, 4).toUpperCase() || 'FILE';
+      const mime = (file.type || '').toLowerCase();
+      if (mime === 'application/pdf' || ext === 'PDF') {
+        return { ext: 'PDF', bg: 'rgba(239, 68, 68, 0.16)', color: '#F87171' };
+      }
+      if (mime.startsWith('audio/') || ['MP3', 'WAV', 'M4A', 'AAC', 'FLAC'].includes(ext)) {
+        return { ext, bg: 'rgba(168, 85, 247, 0.18)', color: '#C084FC' };
+      }
+      if (['ZIP', 'RAR', '7Z', 'TAR', 'GZ'].includes(ext)) {
+        return { ext, bg: 'rgba(245, 158, 11, 0.16)', color: '#FBBF24' };
+      }
+      return { ext, bg: 'rgba(59, 98, 246, 0.16)', color: '#93C5FD' };
     }
 
     function startBackgroundKeepAlive() {
@@ -598,33 +932,68 @@
       }
     });
 
+    function revokeItemPreview(item) {
+      if (item && item.previewUrl) {
+        try { URL.revokeObjectURL(item.previewUrl); } catch { }
+        item.previewUrl = null;
+      }
+    }
+
     function renderSelectedFiles() {
+      const count = selectedFiles.length;
+      if (fileQueueHead) fileQueueHead.style.display = count > 0 ? 'flex' : 'none';
+      if (fileQueueTitle) fileQueueTitle.textContent = `Selected Files (${count})`;
+
       fileListEl.innerHTML = selectedFiles
-        .map((f, idx) => `
-          <div class="file-item">
-            <div class="file-info">
-              <span class="file-name">${escapeHtml(f.name)}</span>
-              <span class="file-size">${formatBytes(f.size)}</span>
-            </div>
-            <button type="button" class="file-remove" data-idx="${idx}" aria-label="Remove file">✕</button>
-          </div>`)
+        .map((item, idx) => {
+          const f = item.file;
+          const mime = (f.type || '').toLowerCase();
+          let thumbHtml = '';
+          if (item.previewUrl && mime.startsWith('image/')) {
+            thumbHtml = `<div class="file-thumb"><img src="${item.previewUrl}" alt="" /></div>`;
+          } else if (item.previewUrl && mime.startsWith('video/')) {
+            thumbHtml = `<div class="file-thumb"><video src="${item.previewUrl}#t=0.1" muted playsinline preload="metadata"></video></div>`;
+          } else {
+            const st = getThumbBadgeStyle(f);
+            thumbHtml = `<div class="file-thumb" style="background:${st.bg}; color:${st.color};">${escapeHtml(st.ext)}</div>`;
+          }
+          return `
+            <div class="file-item">
+              ${thumbHtml}
+              <div class="file-info">
+                <span class="file-name">${escapeHtml(f.name)}</span>
+                <span class="file-size">${formatBytes(f.size)}</span>
+              </div>
+              <button type="button" class="file-remove" data-idx="${idx}" aria-label="Remove file">✕</button>
+            </div>`;
+        })
         .join('');
 
       fileListEl.querySelectorAll('.file-remove').forEach((btn) => {
         btn.addEventListener('click', () => {
           const idx = Number(btn.getAttribute('data-idx'));
-          selectedFiles.splice(idx, 1);
+          const removed = selectedFiles.splice(idx, 1)[0];
+          revokeItemPreview(removed);
           renderSelectedFiles();
           validateSelectedFiles();
         });
       });
 
-      if (selectedFiles.length > 0) {
-        const total = selectedFiles.reduce((sum, f) => sum + f.size, 0);
-        sendBtn.textContent = `Send ${selectedFiles.length} File${selectedFiles.length > 1 ? 's' : ''} (${formatBytes(total)})`;
+      if (count > 0) {
+        const total = selectedFiles.reduce((sum, item) => sum + item.file.size, 0);
+        sendBtnText.textContent = `Send ${count} File${count > 1 ? 's' : ''} · ${formatBytes(total)}`;
       } else {
-        sendBtn.textContent = 'Send Files';
+        sendBtnText.textContent = 'Send Files';
       }
+    }
+
+    if (clearFilesBtn) {
+      clearFilesBtn.addEventListener('click', () => {
+        selectedFiles.forEach(revokeItemPreview);
+        selectedFiles = [];
+        renderSelectedFiles();
+        validateSelectedFiles();
+      });
     }
 
     function validateSelectedFiles() {
@@ -634,9 +1003,9 @@
         return;
       }
       const limit = relayMode ? maxRelaySize : maxP2pSize;
-      const tooBig = selectedFiles.find((f) => f.size > limit);
-      if (tooBig) {
-        showError(`"${tooBig.name}" (${formatBytes(tooBig.size)}) exceeds the ${relayMode ? 'Relay' : 'P2P'} limit of ${formatBytes(limit)}.`);
+      const tooBigItem = selectedFiles.find((item) => item.file.size > limit);
+      if (tooBigItem) {
+        showError(`"${tooBigItem.file.name}" (${formatBytes(tooBigItem.file.size)}) exceeds the ${relayMode ? 'Relay' : 'P2P'} limit of ${formatBytes(limit)}.`);
         sendBtn.disabled = true;
         return;
       }
@@ -647,8 +1016,12 @@
     fileInput.addEventListener('change', () => {
       const picked = Array.from(fileInput.files || []);
       for (const f of picked) {
-        const exists = selectedFiles.some((x) => x.name === f.name && x.size === f.size && x.lastModified === f.lastModified);
-        if (!exists) selectedFiles.push(f);
+        const exists = selectedFiles.some((x) => x.file.name === f.name && x.file.size === f.size && x.file.lastModified === f.lastModified);
+        if (!exists) {
+          const mime = (f.type || '').toLowerCase();
+          const previewUrl = (mime.startsWith('image/') || mime.startsWith('video/')) ? URL.createObjectURL(f) : null;
+          selectedFiles.push({ file: f, previewUrl });
+        }
       }
       fileInput.value = '';
       renderSelectedFiles();
@@ -669,13 +1042,7 @@
       }
       relayBadge.classList.add('show');
       setStatus('Connected (Relay mode)', 'ok');
-      if (sessionDirection === 'send') {
-        sendArea.style.display = 'none';
-        receiveArea.style.display = 'block';
-      } else {
-        sendArea.style.display = 'block';
-        receiveArea.style.display = 'none';
-      }
+      setupActiveModeUI();
       if (ws && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: 'relay-mode', reason }));
       }
@@ -797,6 +1164,7 @@
           if (msg.direction === 'send' || msg.direction === 'receive') {
             sessionDirection = msg.direction;
           }
+          if (msg.receiverDevice) peerDeviceName = msg.receiverDevice;
           setupActiveModeUI();
           return;
         }
@@ -973,7 +1341,9 @@
         previewEl.textContent = ext + ' Ready';
       }
 
-      document.getElementById('rx-file-meta').textContent = `${formatBytes(blob.size)} · Ready to save`;
+      const metaEl = document.getElementById('rx-file-meta');
+      metaEl.textContent = `✓ ${formatBytes(blob.size)} · Ready to save`;
+      metaEl.style.color = '#34D399';
       document.getElementById('rx-progress-fill').style.width = '100%';
       document.getElementById('rx-progress-pct').textContent = '100%';
       setStatus('Done — Ready to save!', 'ok');
@@ -1156,7 +1526,7 @@
       setStatus(relayMode ? 'Transferring (Relay mode)...' : 'Transferring...', '');
       await acquireWakeLock();
 
-      const totalBytes = selectedFiles.reduce((sum, f) => sum + f.size, 0);
+      const totalBytes = selectedFiles.reduce((sum, item) => sum + item.file.size, 0);
       let completedBytes = 0;
       const startTime = Date.now();
 
@@ -1173,7 +1543,8 @@
       }
 
       try {
-        for (const file of selectedFiles) {
+        for (const item of selectedFiles) {
+          const file = item.file;
           if (relayMode) {
             await uploadFileViaRelay(file, (loaded) => updateProgress(completedBytes + loaded));
             completedBytes += file.size;
