@@ -109,68 +109,139 @@
     const html = `
       <div class="overlay" id="qr-share-overlay" onclick="if(event.target===this) window.closeQrShareModal()">
         <div class="modal qr-modal">
-          <div class="modal-head">
-            <div>
+          <div class="modal-head qr-ws-head">
+            <div class="qr-ws-brand">
+              <svg width="28" height="28" viewBox="0 0 128 128" fill="none" aria-hidden="true">
+                <rect width="128" height="128" rx="28" fill="#1D2F8F"/>
+                <path d="M102 22H41.5L17 46.5L41.5 71H64V57H47.5L37 46.5L47.5 36H102V22Z" fill="#F3EFE4"/>
+                <path d="M26 106H86.5L111 81.5L86.5 57H64V71H80.5L91 81.5L80.5 92H26V106Z" fill="#8EA6FF"/>
+              </svg>
               <h2>Receive files via QR</h2>
-              <div style="font-size:12px; color:var(--text-dim); margin-top:2px;">Scan with any phone camera — no app install needed</div>
             </div>
-            <button class="icon-btn" onclick="window.closeQrShareModal()" aria-label="Close">✕</button>
-          </div>
-          <div class="modal-body">
-            <div class="qr-server-row">
-              <input type="text" id="qr-server-url" placeholder="Signaling server URL (e.g. https://xxxx.ngrok-free.app)" />
-              <button class="btn btn-ghost" style="min-height:48px;" onclick="window.applyQrServerUrl()">Connect</button>
-            </div>
-
-            <div class="qr-status-bar">
-              <div class="qr-status-left">
-                <span class="qr-dot" id="qr-status-dot"></span>
-                <span id="qr-status-text">Initializing session...</span>
+            <div class="qr-ws-head-actions">
+              <div class="qr-server-pill warn" id="qr-server-pill">
+                <span class="qr-pill-dot" id="qr-server-pill-dot"></span>
+                <span id="qr-server-pill-text">Connecting...</span>
               </div>
-              <div style="display:flex; align-items:center; gap:8px;">
-                <span class="qr-relay-badge" id="qr-relay-badge">Relay mode</span>
-                <button class="btn btn-ghost" style="min-height:38px; padding:6px 10px; font-size:12px;" onclick="window.refreshQrSession()">Refresh QR</button>
-              </div>
-            </div>
-
-            <div class="qr-wake-warn" id="qr-wake-warn">
-              Transfer in progress — do not lock your screen or leave this tab.
-            </div>
-
-            <div class="qr-accept-banner" id="qr-accept-banner">
-              <div style="font-size:14px; font-weight:700;" id="qr-accept-prompt">Accept files from Unknown Device?</div>
-              <div class="qr-accept-actions">
-                <button class="btn btn-primary" onclick="window.acceptQrSender()">Accept</button>
-                <button class="btn btn-danger-text" onclick="window.declineQrSender()">Decline</button>
-              </div>
-            </div>
-
-            <div class="qr-box-wrap" id="qr-box-wrap">
-              <div class="qr-svg-frame" id="qr-svg-frame">
-                <span style="color:#64748B; font-size:12px;">Loading QR...</span>
-              </div>
-              <div class="qr-link-row">
-                <div class="qr-link-text" id="qr-share-url">—</div>
-                <button class="btn btn-ghost qr-btn-lg" onclick="window.copyQrShareUrl()">Copy</button>
-              </div>
-            </div>
-
-            <div id="qr-files-section" style="display:none;">
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px;">
-                <strong style="font-size:13px;">Incoming Files</strong>
-                <button class="btn btn-primary" id="qr-save-all-btn" style="display:none; min-height:40px; padding:6px 12px; font-size:12.5px;" onclick="window.saveAllQrFiles()">Save all</button>
-              </div>
-              <div class="qr-files-list" id="qr-files-list"></div>
+              <span class="qr-relay-badge" id="qr-relay-badge">Relay mode</span>
+              <button type="button" class="qr-head-icon-btn" id="qr-settings-btn" onclick="window.toggleQrServerSettings()" title="Signaling server settings" aria-label="Server settings">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="3"/>
+                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                </svg>
+              </button>
+              <button type="button" class="qr-head-icon-btn" onclick="window.closeQrShareModal()" aria-label="Close">✕</button>
             </div>
           </div>
-          <div class="modal-foot">
-            <button class="btn btn-ghost qr-btn-lg" onclick="window.closeQrShareModal()">Close</button>
+
+          <div class="qr-server-drawer" id="qr-server-drawer">
+            <label for="qr-server-url" class="qr-server-drawer-label">Signaling Server</label>
+            <input type="text" id="qr-server-url" placeholder="Signaling server URL (e.g. https://safira-1.onrender.com)" />
+            <button type="button" class="btn btn-primary qr-server-connect-btn" onclick="window.applyQrServerUrl()">Connect</button>
+          </div>
+
+          <div class="modal-body qr-ws-body">
+            <div class="qr-ws-left">
+              <div class="qr-scan-card" id="qr-box-wrap">
+                <div class="qr-scan-caption">Scan with phone camera</div>
+                <div class="qr-svg-frame" id="qr-svg-frame">
+                  <span style="color:#64748B; font-size:12px;">Loading QR...</span>
+                </div>
+                <div class="qr-scan-status">
+                  <span class="qr-dot" id="qr-status-dot"></span>
+                  <span id="qr-status-text">Initializing session...</span>
+                </div>
+                <div class="qr-link-row">
+                  <div class="qr-link-text" id="qr-share-url">—</div>
+                  <button type="button" class="qr-copy-btn" onclick="window.copyQrShareUrl()">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                    </svg>
+                    <span>Copy</span>
+                  </button>
+                </div>
+                <button type="button" class="qr-refresh-btn" onclick="window.refreshQrSession()">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="23 4 23 10 17 10"/>
+                    <polyline points="1 20 1 14 7 14"/>
+                    <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+                  </svg>
+                  <span>Refresh QR</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="qr-ws-right">
+              <div class="qr-queue-head">
+                <div class="qr-queue-title">Incoming Files <span id="qr-files-count">(0)</span></div>
+                <button type="button" class="btn btn-primary qr-save-all-btn" id="qr-save-all-btn" style="display:none;" onclick="window.saveAllQrFiles()">Save All</button>
+              </div>
+
+              <div class="qr-wake-warn" id="qr-wake-warn">
+                Transfer in progress — do not lock your screen or leave this tab.
+              </div>
+
+              <div class="qr-accept-banner" id="qr-accept-banner">
+                <div class="qr-accept-title" id="qr-accept-prompt">Accept files from Unknown Device?</div>
+                <div class="qr-accept-actions">
+                  <button type="button" class="btn btn-primary" onclick="window.acceptQrSender()">Accept</button>
+                  <button type="button" class="btn btn-danger-text" onclick="window.declineQrSender()">Decline</button>
+                </div>
+              </div>
+
+              <div class="qr-queue-empty" id="qr-queue-empty">
+                <div class="qr-queue-empty-icon">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="7 10 12 15 17 10"/>
+                    <line x1="12" y1="15" x2="12" y2="3"/>
+                  </svg>
+                </div>
+                <div class="qr-queue-empty-title">Waiting for incoming files</div>
+                <div class="qr-queue-empty-sub">Scan the QR code with any phone camera to send photos, videos, or documents — no app install needed.</div>
+              </div>
+
+              <div id="qr-files-section" class="qr-files-section">
+                <div class="qr-files-list" id="qr-files-list"></div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
     `;
     document.body.insertAdjacentHTML('beforeend', html);
-    document.getElementById('qr-server-url').value = getDefaultServerUrl();
+    const serverInput = document.getElementById('qr-server-url');
+    if (serverInput) {
+      serverInput.value = getDefaultServerUrl();
+      serverInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          window.applyQrServerUrl();
+        }
+      });
+    }
+    updateIncomingHeader();
+  }
+
+  function setServerPill(text, tone) {
+    const pill = document.getElementById('qr-server-pill');
+    const txt = document.getElementById('qr-server-pill-text');
+    if (txt) txt.textContent = text;
+    if (pill) {
+      pill.className = 'qr-server-pill' + (tone ? ' ' + tone : '');
+    }
+  }
+
+  function updateIncomingHeader() {
+    const countEl = document.getElementById('qr-files-count');
+    const emptyEl = document.getElementById('qr-queue-empty');
+    const saveAllBtn = document.getElementById('qr-save-all-btn');
+    const total = incomingFiles.size;
+    const readyCount = Array.from(incomingFiles.values()).filter((e) => e.blobUrl).length;
+    if (countEl) countEl.textContent = `(${total})`;
+    if (emptyEl) emptyEl.style.display = total === 0 ? 'flex' : 'none';
+    if (saveAllBtn) saveAllBtn.style.display = readyCount >= 1 ? 'inline-flex' : 'none';
   }
 
   function setStatus(text, tone) {
@@ -222,6 +293,7 @@
     try {
       ws = new WebSocket(wsUrl);
     } catch {
+      setServerPill('Disconnected', 'bad');
       setStatus('Invalid server URL', 'bad');
       return;
     }
@@ -244,8 +316,9 @@
       if (msg.type === 'pong') return;
 
       if (msg.type === 'session-created') {
+        setServerPill('Server Connected', 'ok');
         if (!pc || pc.connectionState !== 'connected') {
-          setStatus('Waiting for sender to scan QR...', '');
+          setStatus('Waiting for scan...', '');
         }
         return;
       }
@@ -261,6 +334,7 @@
 
       if (msg.type === 'relay-mode') {
         setRelayBadge(true);
+        setServerPill('Server Connected', 'ok');
         setStatus('Connected (Relay mode)', 'ok');
         return;
       }
@@ -273,6 +347,7 @@
       if (msg.type === 'session-expired') {
         sessionExpired = true;
         stopHeartbeat();
+        setServerPill('Session Expired', 'bad');
         setStatus('Session expired — tap Refresh QR', 'bad');
         isTransferring = false;
         releaseWakeLock();
@@ -303,9 +378,11 @@
       if (!modalOpen || sessionExpired) return;
       if (attempt < 6) {
         const delay = Math.min(5000, 1200 * (attempt + 1));
+        setServerPill('Reconnecting...', 'warn');
         setStatus(`Reconnecting to server (${attempt + 1}/6)...`, '');
         reconnectTimer = setTimeout(() => connectReceiverWs(baseUrl, attempt + 1), delay);
       } else {
+        setServerPill('Disconnected', 'bad');
         setStatus('Connection lost — tap Refresh QR', 'bad');
       }
     };
@@ -321,12 +398,14 @@
     if (banner) banner.classList.remove('show');
 
     if (typeof WebSocket === 'undefined') {
+      setServerPill('Unsupported', 'bad');
       setStatus('Unsupported browser', 'bad');
       return;
     }
 
     const baseUrl = getDefaultServerUrl();
     sessionId = generateSessionId(14);
+    setServerPill('Connecting...', 'warn');
     setStatus('Connecting to signaling...', '');
 
     const wakeHint = setTimeout(() => {
@@ -379,8 +458,8 @@
       const blob = await res.blob();
       finalizeFileEntry(entry, blob);
     } catch {
-      const sub = entry.row.querySelector('.qr-file-sub');
-      if (sub) sub.textContent = 'Relay download failed';
+      const stateSlot = entry.row.querySelector('.qr-file-state-slot');
+      if (stateSlot) stateSlot.innerHTML = '<span class="qr-error-text">Relay download failed</span>';
       setStatus('Connection lost', 'bad');
     } finally {
       isTransferring = false;
@@ -444,20 +523,31 @@
 
   function startIncomingFile(meta) {
     activeFileId = meta.fileId;
-    const section = document.getElementById('qr-files-section');
     const list = document.getElementById('qr-files-list');
-    if (section) section.style.display = 'block';
+    const ext = (meta.name || '').split('.').pop().slice(0, 4).toUpperCase() || 'FILE';
 
     const row = document.createElement('div');
-    row.className = 'qr-file-row';
+    row.className = 'qr-file-card';
     row.innerHTML = `
-      <div class="qr-file-thumb">FILE</div>
-      <div class="qr-file-info">
-        <div class="qr-file-name"></div>
-        <div class="qr-file-sub">Receiving... 0%</div>
-        <div class="qr-mini-bar"><div class="qr-mini-fill"></div></div>
+      <div class="qr-file-top">
+        <div class="qr-file-thumb">${ext}</div>
+        <div class="qr-file-meta">
+          <div class="qr-file-header-line">
+            <span class="qr-file-name"></span>
+            <span class="qr-file-size">${formatBytes(meta.size || 0)}</span>
+          </div>
+          <div class="qr-file-state-slot">
+            <div class="qr-progress-wrap">
+              <div class="qr-mini-bar"><div class="qr-mini-fill"></div></div>
+              <div class="qr-progress-stats">
+                <span class="qr-file-speed">Starting...</span>
+                <span class="qr-file-pct">0%</span>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="qr-file-actions"></div>
+      <div class="qr-file-actions" style="display:none;"></div>
     `;
     row.querySelector('.qr-file-name').textContent = meta.name;
     if (list) list.prepend(row);
@@ -466,10 +556,12 @@
       meta,
       chunks: [],
       receivedBytes: 0,
+      startedAt: performance.now(),
       row,
       blob: null,
       blobUrl: null,
     });
+    updateIncomingHeader();
     setStatus('Receiving files...', '');
   }
 
@@ -483,10 +575,15 @@
     const pct = entry.meta.size > 0
       ? Math.min(100, Math.round((entry.receivedBytes / entry.meta.size) * 100))
       : 100;
+    const elapsedSec = Math.max(0.15, (performance.now() - (entry.startedAt || performance.now())) / 1000);
+    const bytesPerSec = Math.round(entry.receivedBytes / elapsedSec);
+
     const fill = entry.row.querySelector('.qr-mini-fill');
-    const sub = entry.row.querySelector('.qr-file-sub');
+    const speedEl = entry.row.querySelector('.qr-file-speed');
+    const pctEl = entry.row.querySelector('.qr-file-pct');
     if (fill) fill.style.width = pct + '%';
-    if (sub) sub.textContent = `${formatBytes(entry.receivedBytes)} / ${formatBytes(entry.meta.size)} (${pct}%)`;
+    if (speedEl) speedEl.textContent = `Transferring · ${formatBytes(bytesPerSec)}/s`;
+    if (pctEl) pctEl.textContent = `${pct}%`;
   }
 
   function finishIncomingFile(fileId) {
@@ -532,44 +629,39 @@
     entry.blob = blob.type === resolvedMime ? blob : new Blob([blob], { type: resolvedMime });
     entry.blobUrl = URL.createObjectURL(entry.blob);
 
-    const fill = entry.row.querySelector('.qr-mini-fill');
-    if (fill) fill.style.width = '100%';
-
     const thumb = entry.row.querySelector('.qr-file-thumb');
     if (thumb && resolvedMime.startsWith('image/')) {
       thumb.innerHTML = `<img src="${entry.blobUrl}" alt="preview" />`;
     } else if (thumb && resolvedMime.startsWith('video/')) {
-      thumb.innerHTML = `<video src="${entry.blobUrl}#t=0.1" muted playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover;"></video>`;
+      thumb.innerHTML = `<video src="${entry.blobUrl}#t=0.1" muted playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover;"></video><span class="qr-video-play" aria-hidden="true">▶</span>`;
     }
 
-    const sub = entry.row.querySelector('.qr-file-sub');
-    if (sub) sub.textContent = `${formatBytes(entry.meta.size)} · Ready`;
+    const stateSlot = entry.row.querySelector('.qr-file-state-slot');
+    if (stateSlot) {
+      stateSlot.innerHTML = `<span class="qr-completed-pill">✓ Completed</span>`;
+    }
 
     const actions = entry.row.querySelector('.qr-file-actions');
     if (actions) {
-      actions.style.cssText = 'display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;';
+      actions.style.display = 'flex';
+      actions.innerHTML = '';
 
       const addBtn = document.createElement('button');
-      addBtn.className = 'btn btn-ghost';
-      addBtn.style.cssText = 'padding:8px 12px; font-size:12px; min-height:48px;';
+      addBtn.type = 'button';
+      addBtn.className = 'qr-btn-vault';
       addBtn.textContent = '+ Add to Vault';
       addBtn.onclick = () => addQrEntryToVault(entry, addBtn);
       actions.appendChild(addBtn);
 
       const saveBtn = document.createElement('button');
-      saveBtn.className = 'btn btn-primary';
-      saveBtn.style.cssText = 'padding:8px 14px; font-size:12.5px; min-height:48px;';
-      saveBtn.textContent = 'Save';
+      saveBtn.type = 'button';
+      saveBtn.className = 'qr-btn-dl';
+      saveBtn.textContent = 'Download';
       saveBtn.onclick = () => saveEntry(entry);
       actions.appendChild(saveBtn);
     }
 
-    const saveAllBtn = document.getElementById('qr-save-all-btn');
-    const readyCount = Array.from(incomingFiles.values()).filter((e) => e.blobUrl).length;
-    if (saveAllBtn && readyCount >= 1) {
-      saveAllBtn.style.display = 'inline-flex';
-    }
-
+    updateIncomingHeader();
     setStatus('Done — Transfer complete!', 'ok');
   }
 
@@ -680,6 +772,7 @@
   window.openQrShareModal = function () {
     modalOpen = true;
     ensureModalMounted();
+    updateIncomingHeader();
     document.getElementById('qr-share-overlay').classList.add('show');
     if (typeof setBodyModalLock === 'function') setBodyModalLock(true);
     startSession();
@@ -693,6 +786,19 @@
     cleanupConnections();
   };
 
+  window.toggleQrServerSettings = function () {
+    const drawer = document.getElementById('qr-server-drawer');
+    const btn = document.getElementById('qr-settings-btn');
+    if (!drawer) return;
+    const opening = !drawer.classList.contains('show');
+    drawer.classList.toggle('show', opening);
+    if (btn) btn.classList.toggle('active', opening);
+    if (opening) {
+      const input = document.getElementById('qr-server-url');
+      if (input) setTimeout(() => input.focus(), 40);
+    }
+  };
+
   window.refreshQrSession = function () {
     startSession();
   };
@@ -703,6 +809,10 @@
     const val = input.value.trim().replace(/\/+$/, '');
     if (val) {
       localStorage.setItem(LS_QR_SERVER, val);
+      const drawer = document.getElementById('qr-server-drawer');
+      const btn = document.getElementById('qr-settings-btn');
+      if (drawer) drawer.classList.remove('show');
+      if (btn) btn.classList.remove('active');
       startSession();
     }
   };
