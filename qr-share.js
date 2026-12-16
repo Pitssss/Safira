@@ -15,6 +15,12 @@
   let reconnectTimer = null;
   let modalOpen = false;
   let sessionExpired = false;
+  let qrMode = 'receive'; // 'receive' | 'send'
+  let outgoingDoc = null;
+  let outgoingBlob = null;
+  let outgoingDc = null;
+  let outgoingRelayMode = false;
+  let outgoingFallbackTimer = null;
 
   function getDefaultServerUrl() {
     const saved = localStorage.getItem(LS_QR_SERVER);
@@ -116,7 +122,7 @@
                 <path d="M102 22H41.5L17 46.5L41.5 71H64V57H47.5L37 46.5L47.5 36H102V22Z" fill="#F3EFE4"/>
                 <path d="M26 106H86.5L111 81.5L86.5 57H64V71H80.5L91 81.5L80.5 92H26V106Z" fill="#8EA6FF"/>
               </svg>
-              <h2>Receive files via QR</h2>
+              <h2 id="qr-modal-title">Receive files via QR</h2>
             </div>
             <div class="qr-ws-head-actions">
               <div class="qr-server-pill warn" id="qr-server-pill">
@@ -143,7 +149,7 @@
           <div class="modal-body qr-ws-body">
             <div class="qr-ws-left">
               <div class="qr-scan-card" id="qr-box-wrap">
-                <div class="qr-scan-caption">Scan with phone camera</div>
+                <div class="qr-scan-caption" id="qr-scan-caption">Scan with phone camera</div>
                 <div class="qr-svg-frame" id="qr-svg-frame">
                   <span style="color:#64748B; font-size:12px;">Loading QR...</span>
                 </div>
@@ -174,7 +180,7 @@
 
             <div class="qr-ws-right">
               <div class="qr-queue-head">
-                <div class="qr-queue-title">Incoming Files <span id="qr-files-count">(0)</span></div>
+                <div class="qr-queue-title" id="qr-queue-title">Incoming Files <span id="qr-files-count">(0)</span></div>
                 <button type="button" class="btn btn-primary qr-save-all-btn" id="qr-save-all-btn" style="display:none;" onclick="window.saveAllQrFiles()">Save All</button>
               </div>
 
@@ -185,7 +191,7 @@
               <div class="qr-accept-banner" id="qr-accept-banner">
                 <div class="qr-accept-title" id="qr-accept-prompt">Accept files from Unknown Device?</div>
                 <div class="qr-accept-actions">
-                  <button type="button" class="btn btn-primary" onclick="window.acceptQrSender()">Accept</button>
+                  <button type="button" class="btn btn-primary" id="qr-accept-btn" onclick="window.acceptQrSender()">Accept</button>
                   <button type="button" class="btn btn-danger-text" onclick="window.declineQrSender()">Decline</button>
                 </div>
               </div>
@@ -237,6 +243,12 @@
     const countEl = document.getElementById('qr-files-count');
     const emptyEl = document.getElementById('qr-queue-empty');
     const saveAllBtn = document.getElementById('qr-save-all-btn');
+    if (qrMode === 'send') {
+      if (countEl) countEl.textContent = outgoingDoc ? '(1)' : '(0)';
+      if (emptyEl) emptyEl.style.display = 'none';
+      if (saveAllBtn) saveAllBtn.style.display = 'none';
+      return;
+    }
     const total = incomingFiles.size;
     const readyCount = Array.from(incomingFiles.values()).filter((e) => e.blobUrl).length;
     if (countEl) countEl.textContent = `(${total})`;
@@ -269,6 +281,15 @@
 
   function cleanupConnections() {
     isTransferring = false;
+    outgoingRelayMode = false;
+    if (outgoingFallbackTimer) {
+      clearTimeout(outgoingFallbackTimer);
+      outgoingFallbackTimer = null;
+    }
+    if (outgoingDc) {
+      try { outgoingDc.close(); } catch {}
+      outgoingDc = null;
+    }
     stopHeartbeat();
     releaseWakeLock();
     if (pc) {
@@ -302,6 +323,7 @@
       ws.send(JSON.stringify({
         type: 'create-session',
         sessionId,
+        direction: qrMode,
         deviceName: detectDeviceName(),
       }));
       pingTimer = setInterval(() => {
@@ -318,15 +340,22 @@
       if (msg.type === 'session-created') {
         setServerPill('Server Connected', 'ok');
         if (!pc || pc.connectionState !== 'connected') {
-          setStatus('Waiting for scan...', '');
+          setStatus(qrMode === 'send' ? 'Waiting for phone to scan...' : 'Waiting for scan...', '');
         }
         return;
       }
 
       if (msg.type === 'sender-joined') {
-        setStatus(`Sender ready: ${msg.deviceName}`, '');
+        setStatus(`Connected: ${msg.deviceName}`, '');
         const prompt = document.getElementById('qr-accept-prompt');
-        if (prompt) prompt.textContent = `Accept files from ${msg.deviceName}?`;
+        const acceptBtn = document.getElementById('qr-accept-btn');
+        if (qrMode === 'send' && outgoingDoc) {
+          if (prompt) prompt.textContent = `Send "${outgoingDoc.fileName || outgoingDoc.name}" to ${msg.deviceName}?`;
+          if (acceptBtn) acceptBtn.textContent = 'Accept & Send';
+        } else {
+          if (prompt) prompt.textContent = `Accept files from ${msg.deviceName}?`;
+          if (acceptBtn) acceptBtn.textContent = 'Accept';
+        }
         const b = document.getElementById('qr-accept-banner');
         if (b) b.classList.add('show');
         return;
@@ -356,6 +385,11 @@
 
       if (msg.type === 'offer') {
         await handleOffer(msg.offer);
+        return;
+      }
+
+      if (msg.type === 'answer' && pc && qrMode === 'send') {
+        await pc.setRemoteDescription(new RTCSessionDescription(msg.answer));
         return;
       }
 
@@ -426,7 +460,9 @@
 
     if (!modalOpen) return;
 
-    const shareUrl = `${publicBase}/s/${sessionId}`;
+    const shareUrl = qrMode === 'send'
+      ? `${publicBase}/s/${sessionId}?mode=download`
+      : `${publicBase}/s/${sessionId}`;
     const urlEl = document.getElementById('qr-share-url');
     if (urlEl) urlEl.textContent = shareUrl;
 
@@ -436,6 +472,209 @@
     }
 
     connectReceiverWs(baseUrl, 0);
+  }
+
+  async function resolveDocBlobForSend(doc) {
+    if (!doc) return null;
+    if (doc.fileBlob instanceof Blob) return doc.fileBlob;
+    const url = typeof getDocMediaUrl === 'function' ? getDocMediaUrl(doc) : (doc.fileDataUrl || doc.dataUrl);
+    if (!url) return null;
+    const res = await fetch(url);
+    return await res.blob();
+  }
+
+  function renderOutgoingCard() {
+    const list = document.getElementById('qr-files-list');
+    if (!list) return;
+    list.innerHTML = '';
+    if (!outgoingDoc) return;
+    const fileName = outgoingDoc.fileName || outgoingDoc.name || 'document';
+    const ext = fileName.split('.').pop().slice(0, 4).toUpperCase() || 'FILE';
+    const sizeBytes = outgoingBlob ? outgoingBlob.size : (outgoingDoc.fileSize || 0);
+    const card = document.createElement('div');
+    card.className = 'qr-file-card';
+    card.id = 'qr-outgoing-card';
+    card.innerHTML = `
+      <div class="qr-file-top">
+        <div class="qr-file-thumb">${ext}</div>
+        <div class="qr-file-meta">
+          <div class="qr-file-header-line">
+            <span class="qr-file-name"></span>
+            <span class="qr-file-size">${formatBytes(sizeBytes)}</span>
+          </div>
+          <div class="qr-file-state-slot" id="qr-outgoing-state">
+            <div class="qr-progress-wrap">
+              <div class="qr-mini-bar"><div class="qr-mini-fill" id="qr-out-fill"></div></div>
+              <div class="qr-progress-stats">
+                <span class="qr-file-speed" id="qr-out-speed">Ready — scan QR with phone</span>
+                <span class="qr-file-pct" id="qr-out-pct">0%</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+    card.querySelector('.qr-file-name').textContent = fileName;
+    list.appendChild(card);
+  }
+
+  async function startOutgoingTransfer() {
+    if (!outgoingDoc || !outgoingBlob) return;
+    const baseUrl = getDefaultServerUrl();
+    outgoingRelayMode = false;
+    outgoingFallbackTimer = setTimeout(() => {
+      if (!outgoingDc || outgoingDc.readyState !== 'open') {
+        sendOutgoingViaRelay(baseUrl);
+      }
+    }, 8000);
+
+    try {
+      if (pc) { try { pc.close(); } catch {} }
+      pc = new RTCPeerConnection({ iceServers });
+      outgoingDc = pc.createDataChannel('safira-files', { ordered: true });
+      outgoingDc.binaryType = 'arraybuffer';
+      outgoingDc.bufferedAmountLowThreshold = 1024 * 1024;
+
+      outgoingDc.onopen = async () => {
+        if (outgoingFallbackTimer) {
+          clearTimeout(outgoingFallbackTimer);
+          outgoingFallbackTimer = null;
+        }
+        setStatus('Connected (Direct P2P) — sending...', 'ok');
+        await streamOutgoingBlobP2P();
+      };
+
+      pc.oniceconnectionstatechange = () => {
+        if (pc && pc.iceConnectionState === 'failed' && !outgoingRelayMode) {
+          sendOutgoingViaRelay(baseUrl);
+        }
+      };
+
+      pc.onicecandidate = (e) => {
+        if (e.candidate && ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'ice-candidate', candidate: e.candidate }));
+        }
+      };
+
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      ws.send(JSON.stringify({ type: 'offer', offer }));
+    } catch {
+      await sendOutgoingViaRelay(baseUrl);
+    }
+  }
+
+  function updateOutgoingProgress(sent, total, startMs) {
+    const pct = total > 0 ? Math.min(100, Math.round((sent / total) * 100)) : 100;
+    const sec = Math.max(0.15, (Date.now() - startMs) / 1000);
+    const speedStr = formatBytes(Math.round(sent / sec)) + '/s';
+    const fill = document.getElementById('qr-out-fill');
+    const spd = document.getElementById('qr-out-speed');
+    const pctEl = document.getElementById('qr-out-pct');
+    if (fill) fill.style.width = pct + '%';
+    if (spd) spd.textContent = `Sending · ${speedStr}`;
+    if (pctEl) pctEl.textContent = `${pct}%`;
+  }
+
+  async function streamOutgoingBlobP2P() {
+    if (!outgoingDc || outgoingDc.readyState !== 'open' || !outgoingBlob) return;
+    isTransferring = true;
+    await acquireWakeLock();
+    const fileName = outgoingDoc.fileName || outgoingDoc.name || 'document';
+    const mimeType = outgoingDoc.fileType || outgoingBlob.type || 'application/octet-stream';
+    const total = outgoingBlob.size;
+    const fileId = 'f_' + Math.random().toString(36).slice(2, 10);
+    const CHUNK = 64 * 1024;
+    const READ_BLOCK = 2 * 1024 * 1024;
+    const MAX_BUF = 4 * 1024 * 1024;
+    const startMs = Date.now();
+
+    try {
+      outgoingDc.send(JSON.stringify({ type: 'file-meta', fileId, name: fileName, mimeType, size: total }));
+      let offset = 0;
+      while (offset < total) {
+        const blockBuf = await outgoingBlob.slice(offset, Math.min(total, offset + READ_BLOCK)).arrayBuffer();
+        let inner = 0;
+        while (inner < blockBuf.byteLength) {
+          if (outgoingDc.bufferedAmount > MAX_BUF) {
+            await new Promise((resolve) => {
+              const onLow = () => {
+                outgoingDc.removeEventListener('bufferedamountlow', onLow);
+                resolve();
+              };
+              outgoingDc.addEventListener('bufferedamountlow', onLow);
+            });
+          }
+          const len = Math.min(CHUNK, blockBuf.byteLength - inner);
+          outgoingDc.send(new Uint8Array(blockBuf, inner, len));
+          inner += len;
+          offset += len;
+          updateOutgoingProgress(offset, total, startMs);
+        }
+      }
+      outgoingDc.send(JSON.stringify({ type: 'file-end', fileId }));
+      const stateEl = document.getElementById('qr-outgoing-state');
+      if (stateEl) stateEl.innerHTML = '<span class="qr-completed-pill">✓ Sent to Phone</span>';
+      setStatus('Done — File sent to phone!', 'ok');
+    } catch (err) {
+      setStatus('Send error: ' + (err.message || 'failed'), 'bad');
+    } finally {
+      isTransferring = false;
+      await releaseWakeLock();
+    }
+  }
+
+  async function sendOutgoingViaRelay(baseUrl) {
+    if (outgoingRelayMode || !outgoingBlob) return;
+    outgoingRelayMode = true;
+    if (outgoingFallbackTimer) {
+      clearTimeout(outgoingFallbackTimer);
+      outgoingFallbackTimer = null;
+    }
+    if (pc) { try { pc.close(); } catch {} pc = null; outgoingDc = null; }
+    setRelayBadge(true);
+    setStatus('Sending via Relay mode...', 'ok');
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'relay-mode', reason: 'Fallback active' }));
+    }
+
+    const fileName = outgoingDoc.fileName || outgoingDoc.name || 'document';
+    const mimeType = outgoingDoc.fileType || outgoingBlob.type || 'application/octet-stream';
+    const startMs = Date.now();
+    isTransferring = true;
+    await acquireWakeLock();
+
+    try {
+      await new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', `${baseUrl}/api/relay/${encodeURIComponent(sessionId)}/upload?target=sender`);
+        xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+        xhr.setRequestHeader('X-File-Name', encodeURIComponent(fileName));
+        xhr.setRequestHeader('X-File-Type', mimeType);
+        xhr.setRequestHeader('X-File-Size', String(outgoingBlob.size));
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable) updateOutgoingProgress(e.loaded, outgoingBlob.size, startMs);
+        };
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) resolve();
+          else {
+            let msg = 'Relay upload failed';
+            try { msg = JSON.parse(xhr.responseText).error || msg; } catch {}
+            reject(new Error(msg));
+          }
+        };
+        xhr.onerror = () => reject(new Error('Network error during relay upload'));
+        xhr.send(outgoingBlob);
+      });
+      const stateEl = document.getElementById('qr-outgoing-state');
+      if (stateEl) stateEl.innerHTML = '<span class="qr-completed-pill">✓ Sent to Phone (Relay)</span>';
+      setStatus('Done — File ready on phone!', 'ok');
+    } catch (err) {
+      setStatus(err.message || 'Relay upload failed', 'bad');
+    } finally {
+      isTransferring = false;
+      await releaseWakeLock();
+    }
   }
 
   async function receiveRelayFile(baseUrl, msg) {
@@ -769,10 +1008,56 @@
     }
   };
 
+  function configureModalModeUI() {
+    const titleEl = document.getElementById('qr-modal-title');
+    const capEl = document.getElementById('qr-scan-caption');
+    const qTitleEl = document.getElementById('qr-queue-title');
+    if (qrMode === 'send') {
+      if (titleEl) titleEl.textContent = 'Send file via QR';
+      if (capEl) capEl.textContent = 'Scan with phone to download';
+      if (qTitleEl) qTitleEl.innerHTML = 'Outgoing File <span id="qr-files-count">(1)</span>';
+      renderOutgoingCard();
+    } else {
+      if (titleEl) titleEl.textContent = 'Receive files via QR';
+      if (capEl) capEl.textContent = 'Scan with phone camera';
+      if (qTitleEl) qTitleEl.innerHTML = 'Incoming Files <span id="qr-files-count">(0)</span>';
+      const list = document.getElementById('qr-files-list');
+      if (list && outgoingDoc) list.innerHTML = '';
+      outgoingDoc = null;
+      outgoingBlob = null;
+    }
+    updateIncomingHeader();
+  }
+
   window.openQrShareModal = function () {
+    qrMode = 'receive';
+    outgoingDoc = null;
+    outgoingBlob = null;
     modalOpen = true;
     ensureModalMounted();
-    updateIncomingHeader();
+    configureModalModeUI();
+    document.getElementById('qr-share-overlay').classList.add('show');
+    if (typeof setBodyModalLock === 'function') setBodyModalLock(true);
+    startSession();
+  };
+
+  window.openQrSendModal = async function (docId) {
+    const doc = typeof getActiveDoc === 'function' ? getActiveDoc(docId) : null;
+    if (!doc) {
+      if (typeof showToast === 'function') showToast('Select a document to share via QR', true);
+      return;
+    }
+    const blob = await resolveDocBlobForSend(doc);
+    if (!blob) {
+      if (typeof showToast === 'function') showToast('No attached file to send', true);
+      return;
+    }
+    qrMode = 'send';
+    outgoingDoc = doc;
+    outgoingBlob = blob;
+    modalOpen = true;
+    ensureModalMounted();
+    configureModalModeUI();
     document.getElementById('qr-share-overlay').classList.add('show');
     if (typeof setBodyModalLock === 'function') setBodyModalLock(true);
     startSession();
@@ -822,7 +1107,12 @@
     if (b) b.classList.remove('show');
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify({ type: 'accept-sender', sessionId }));
-      setStatus('Connecting (Direct P2P)...', '');
+      if (qrMode === 'send') {
+        setStatus('Connecting to phone...', '');
+        startOutgoingTransfer();
+      } else {
+        setStatus('Connecting (Direct P2P)...', '');
+      }
     }
   };
 

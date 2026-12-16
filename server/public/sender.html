@@ -4,18 +4,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Safira — Send Files via QR</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4IiB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCIgZmlsbD0ibm9uZSI+CiAgPHJlY3Qgd2lkdGg9IjEyOCIgaGVpZ2h0PSIxMjgiIHJ4PSIyOCIgZmlsbD0iIzFEMkY4RiIvPgogIDxwYXRoIGQ9Ik0xMDIgMjJINDEuNUwxNyA0Ni41TDQxLjUgNzFINjRWNTdINDcuNUwzNyA0Ni41TDQ3LjUgMzZIMTAyVjIyWiIgZmlsbD0iI0YzRUZFNCIvPgogIDxwYXRoIGQ9Ik0yNiAxMDZIODYuNUwxMTEgODEuNUw4Ni41IDU3SDY0VjcxSDgwLjVMOTEgODEuNUw4MC41IDkySDI2VjEwNloiIGZpbGw9IiM4RUE2RkYiLz4KPC9zdmc+">
+  <title>Safira Quick Share</title>
+  <link rel="icon" type="image/svg+xml"
+    href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4IiB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCIgZmlsbD0ibm9uZSI+CiAgPHJlY3Qgd2lkdGg9IjEyOCIgaGVpZ2h0PSIxMjgiIHJ4PSIyOCIgZmlsbD0iIzFEMkY4RiIvPgogIDxwYXRoIGQ9Ik0xMDIgMjJINDEuNUwxNyA0Ni41TDQxLjUgNzFINjRWNTdINDcuNUwzNyA0Ni41TDQ3LjUgMzZIMTAyVjIyWiIgZmlsbD0iI0YzRUZFNCIvPgogIDxwYXRoIGQ9Ik0yNiAxMDZIODYuNUwxMTEgODEuNUw4Ni41IDU3SDY0VjcxSDgwLjVMOTEgODEuNUw4MC41IDkySDI2VjEwNloiIGZpbGw9IiM4RUE2RkYiLz4KPC9zdmc+">
   <style>
     :root {
-      --bg: #0A0D14;
-      --surface: #101522;
-      --surface-2: #161D2E;
+      --bg: #111317;
+      --surface: #15171C;
+      --surface-2: #1B1E25;
+      --surface-3: #232731;
       --border: rgba(255, 255, 255, 0.08);
-      --text: #F8FAFC;
+      --text: #F1F5F9;
       --text-dim: #94A3B8;
-      --primary: #3B82F6;
-      --primary-hover: #60A5FA;
+      --primary: #3B62F6;
+      --primary-hover: #4E72F8;
       --ok: #10B981;
       --warn: #F59E0B;
       --bad: #EF4444;
@@ -27,11 +29,11 @@
 
     body {
       margin: 0;
-      padding: 20px 16px;
+      padding: 20px 14px;
       min-height: 100vh;
-      background: radial-gradient(ellipse at 50% 0%, rgba(59, 130, 246, 0.14), transparent 60%), var(--bg);
+      background: radial-gradient(ellipse at 50% 0%, rgba(29, 47, 143, 0.25), transparent 60%), var(--bg);
       color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -39,24 +41,24 @@
 
     .card {
       width: 100%;
-      max-width: 440px;
+      max-width: 460px;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 20px;
-      padding: 24px 20px;
-      box-shadow: 0 20px 48px rgba(0, 0, 0, 0.55);
+      padding: 22px 20px;
+      box-shadow: 0 24px 56px rgba(0, 0, 0, 0.6);
     }
 
     .brand {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 11px;
       margin-bottom: 16px;
     }
 
     .brand-dot {
-      width: 36px;
-      height: 36px;
+      width: 38px;
+      height: 38px;
       border-radius: 10px;
       background: #1D2F8F;
       overflow: hidden;
@@ -64,17 +66,20 @@
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
+      box-shadow: 0 4px 12px rgba(29, 47, 143, 0.4);
     }
 
     h1 {
-      font-size: 19px;
+      font-size: 18px;
+      font-weight: 700;
       margin: 0;
+      letter-spacing: -0.02em;
     }
 
     .sub {
-      font-size: 13px;
+      font-size: 12.5px;
       color: var(--text-dim);
-      margin: 4px 0 0;
+      margin: 3px 0 0;
     }
 
     .status-row {
@@ -90,11 +95,11 @@
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      padding: 8px 12px;
+      padding: 7px 12px;
       border-radius: 999px;
       background: var(--surface-2);
       border: 1px solid var(--border);
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 600;
     }
 
@@ -105,7 +110,7 @@
       background: rgba(245, 158, 11, 0.16);
       border: 1px solid rgba(245, 158, 11, 0.4);
       color: #FCD34D;
-      font-size: 11.5px;
+      font-size: 11px;
       font-weight: 700;
     }
 
@@ -124,6 +129,7 @@
 
     .dot.ok {
       background: var(--ok);
+      box-shadow: 0 0 8px rgba(16, 185, 129, 0.6);
     }
 
     .dot.bad {
@@ -152,13 +158,19 @@
       align-items: center;
       justify-content: center;
       min-height: 112px;
-      border: 1.5px dashed rgba(59, 130, 246, 0.45);
+      border: 1.5px dashed rgba(99, 154, 248, 0.45);
       border-radius: 14px;
-      background: rgba(59, 130, 246, 0.08);
+      background: rgba(59, 98, 246, 0.08);
       padding: 18px;
       text-align: center;
       cursor: pointer;
       margin-bottom: 14px;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .picker-label:hover {
+      border-color: rgba(99, 154, 248, 0.8);
+      background: rgba(59, 98, 246, 0.14);
     }
 
     .picker-label input {
@@ -169,9 +181,9 @@
       display: flex;
       flex-direction: column;
       gap: 8px;
-      max-height: 220px;
+      max-height: 240px;
       overflow-y: auto;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
     }
 
     .file-item {
@@ -180,23 +192,50 @@
       align-items: center;
       gap: 10px;
       padding: 10px 12px;
-      border-radius: 10px;
+      border-radius: 12px;
       background: var(--surface-2);
       border: 1px solid var(--border);
       font-size: 13px;
+    }
+
+    .file-info {
+      min-width: 0;
+      flex: 1;
     }
 
     .file-name {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      font-weight: 500;
+      font-weight: 600;
+      display: block;
     }
 
     .file-size {
       color: var(--text-dim);
-      font-size: 12px;
+      font-size: 11.5px;
+      display: block;
+      margin-top: 2px;
+    }
+
+    .file-remove {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-3);
+      color: var(--text-dim);
+      font-size: 14px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       flex-shrink: 0;
+    }
+
+    .file-remove:hover {
+      color: #FCA5A5;
+      border-color: rgba(239, 68, 68, 0.4);
     }
 
     .btn {
@@ -204,11 +243,15 @@
       min-height: 48px;
       border: none;
       border-radius: 12px;
-      background: linear-gradient(135deg, #3B82F6, #4F46E5);
+      background: linear-gradient(135deg, #3B62F6, #4F46E5);
       color: #fff;
-      font-size: 15px;
+      font-size: 14.5px;
       font-weight: 700;
       cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
     }
 
     .btn:disabled {
@@ -222,9 +265,9 @@
     }
 
     .progress-bar {
-      height: 10px;
+      height: 8px;
       border-radius: 999px;
-      background: var(--surface-2);
+      background: var(--surface-3);
       overflow: hidden;
       border: 1px solid var(--border);
     }
@@ -232,16 +275,49 @@
     .progress-fill {
       height: 100%;
       width: 0%;
-      background: linear-gradient(90deg, #3B82F6, #10B981);
+      background: linear-gradient(90deg, #3B62F6, #10B981);
       transition: width 0.12s linear;
     }
 
     .progress-meta {
       display: flex;
       justify-content: space-between;
-      font-size: 12.5px;
+      font-size: 12px;
       color: var(--text-dim);
       margin-top: 8px;
+    }
+
+    .receive-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .receive-preview {
+      width: 100%;
+      max-height: 220px;
+      border-radius: 10px;
+      background: var(--surface-3);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      min-height: 86px;
+      color: var(--text-dim);
+      font-weight: 700;
+      font-size: 13px;
+    }
+
+    .receive-preview img,
+    .receive-preview video {
+      max-width: 100%;
+      max-height: 220px;
+      object-fit: contain;
+      display: block;
     }
 
     .error-box {
@@ -262,14 +338,14 @@
   <div class="card">
     <div class="brand">
       <div class="brand-dot">
-        <svg width="36" height="36" viewBox="0 0 128 128" fill="none">
-          <rect width="128" height="128" rx="28" fill="#1D2F8F"/>
-          <path d="M102 22H41.5L17 46.5L41.5 71H64V57H47.5L37 46.5L47.5 36H102V22Z" fill="#F3EFE4"/>
-          <path d="M26 106H86.5L111 81.5L86.5 57H64V71H80.5L91 81.5L80.5 92H26V106Z" fill="#8EA6FF"/>
+        <svg width="38" height="38" viewBox="0 0 128 128" fill="none">
+          <rect width="128" height="128" rx="28" fill="#1D2F8F" />
+          <path d="M102 22H41.5L17 46.5L41.5 71H64V57H47.5L37 46.5L47.5 36H102V22Z" fill="#F3EFE4" />
+          <path d="M26 106H86.5L111 81.5L86.5 57H64V71H80.5L91 81.5L80.5 92H26V106Z" fill="#8EA6FF" />
         </svg>
       </div>
       <div>
-        <h1>Safira Quick Share</h1>
+        <h1 id="page-title">Safira Quick Share</h1>
         <p class="sub" id="device-label">Detecting device...</p>
       </div>
     </div>
@@ -287,23 +363,26 @@
     </div>
 
     <div id="session-prompt-area" style="display:none; margin-bottom:14px;">
-      <a id="back-to-vault-btn" href="/" style="display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:48px; margin-bottom:14px; border-radius:12px; background:linear-gradient(135deg, #3B82F6, #4F46E5); color:#fff; font-weight:700; font-size:15px; text-decoration:none;">
-        ← Open My Safira Vault (Main App)
+      <a id="back-to-vault-btn" href="/"
+        style="display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:48px; margin-bottom:14px; border-radius:12px; background:linear-gradient(135deg, #3B62F6, #4F46E5); color:#fff; font-weight:700; font-size:15px; text-decoration:none;">
+        ← Open My Safira Vault
       </a>
       <div style="border-top:1px solid var(--border); padding-top:12px;">
         <p style="font-size:12.5px; color:var(--text-dim); margin:0 0 10px 0; line-height:1.45;">
-          Or to send files to another device, paste its Safira Share Link / Session Code:
+          Or paste a Safira Share Link / Session Code:
         </p>
-        <input type="text" id="manual-session-input" placeholder="https://safira-1.onrender.com/s/..." style="width:100%; padding:12px 14px; border-radius:10px; border:1px solid var(--border); background:var(--surface-2); color:var(--text); font-size:14px; margin-bottom:10px; outline:none;" />
-        <button class="btn" id="manual-connect-btn" type="button" style="background:var(--surface-2); border:1px solid var(--border);">Connect to Receiver</button>
+        <input type="text" id="manual-session-input" placeholder="https://safira-1.onrender.com/s/..."
+          style="width:100%; padding:12px 14px; border-radius:10px; border:1px solid var(--border); background:var(--surface-2); color:var(--text); font-size:14px; margin-bottom:10px; outline:none;" />
+        <button class="btn" id="manual-connect-btn" type="button"
+          style="background:var(--surface-2); border:1px solid var(--border);">Connect to Session</button>
       </div>
     </div>
 
+    <!-- Standard Send Mode (Phone -> Safira Vault) -->
     <div id="send-area" style="display:none;">
       <label class="picker-label">
         <strong style="font-size:15px; margin-bottom:4px;">Tap to choose photos, videos, or files</strong>
-        <span style="font-size:12.5px; color:var(--text-dim);">Original quality preserved · Multiple files
-          supported</span>
+        <span style="font-size:12.5px; color:var(--text-dim);">Original quality preserved · Multiple files supported</span>
         <input type="file" id="file-input" multiple accept="image/*,video/*,*/*" />
       </label>
 
@@ -322,14 +401,35 @@
       </div>
     </div>
 
+    <!-- Two-Way Download Mode (Safira Vault -> Phone) -->
+    <div id="receive-area" style="display:none;">
+      <div class="receive-card">
+        <div class="receive-preview" id="rx-preview">Waiting for incoming file from Safira...</div>
+        <div>
+          <div style="font-size:14.5px; font-weight:700; word-break:break-word;" id="rx-file-name">Waiting for approval...</div>
+          <div style="font-size:12px; color:var(--text-dim); margin-top:3px;" id="rx-file-meta">Tap Accept on your Safira desktop/host screen</div>
+        </div>
+        <div class="progress-wrap" id="rx-progress-wrap" style="margin-top:0;">
+          <div class="progress-bar">
+            <div class="progress-fill" id="rx-progress-fill"></div>
+          </div>
+          <div class="progress-meta">
+            <span id="rx-progress-pct">0%</span>
+            <span id="rx-progress-speed">0 MB/s</span>
+          </div>
+        </div>
+        <button class="btn" id="rx-save-btn" style="display:none;">Save / Download File</button>
+      </div>
+    </div>
+
     <div class="error-box" id="error-box"></div>
   </div>
 
   <script>
     const CHUNK_SIZE = 64 * 1024; // 64KB SCTP-safe chunk
-    const READ_BLOCK_SIZE = 2 * 1024 * 1024; // 2MB disk read block for high speed
-    const MAX_BUFFER = 4 * 1024 * 1024; // 4MB send buffer
-    const BUFFER_LOW_THRESHOLD = 1024 * 1024; // 1MB
+    const READ_BLOCK_SIZE = 2 * 1024 * 1024;
+    const MAX_BUFFER = 4 * 1024 * 1024;
+    const BUFFER_LOW_THRESHOLD = 1024 * 1024;
     const WEBRTC_TIMEOUT_MS = 8000;
 
     const DEFAULT_SIGNALING_SERVER = 'https://safira-1.onrender.com';
@@ -340,12 +440,14 @@
     const rawCandidateId = urlParams.get('s') || (window.location.hash ? window.location.hash.slice(1) : '') || rawPathId;
     let sessionId = (!rawCandidateId || rawCandidateId.endsWith('.html') || rawCandidateId.length < 10) ? '' : rawCandidateId;
     let apiBase = (urlParams.get('server') || '').replace(/\/+$/, '');
+    let sessionDirection = urlParams.get('mode') === 'download' ? 'send' : 'receive';
 
     const statusDot = document.getElementById('status-dot');
     const statusText = document.getElementById('status-text');
     const relayBadge = document.getElementById('relay-badge');
     const wakeWarn = document.getElementById('wake-warn');
     const sendArea = document.getElementById('send-area');
+    const receiveArea = document.getElementById('receive-area');
     const fileInput = document.getElementById('file-input');
     const fileListEl = document.getElementById('file-list');
     const sendBtn = document.getElementById('send-btn');
@@ -369,9 +471,17 @@
     let reconnectAttempts = 0;
     let terminalClose = false;
 
+    // Two-way receive state
+    let rxMeta = null;
+    let rxChunks = [];
+    let rxReceivedBytes = 0;
+    let rxStartTime = 0;
+    let rxBlob = null;
+    let rxBlobUrl = null;
+
     let iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
-    let maxP2pSize = 2 * 1024 * 1024 * 1024; // 2GB
-    let maxRelaySize = 100 * 1024 * 1024; // 100MB
+    let maxP2pSize = 2 * 1024 * 1024 * 1024;
+    let maxRelaySize = 100 * 1024 * 1024;
 
     function detectDeviceName() {
       const ua = navigator.userAgent || '';
@@ -395,11 +505,19 @@
     }
 
     const deviceName = detectDeviceName();
-    document.getElementById('device-label').textContent = 'Sending from: ' + deviceName;
+    function refreshHeaderLabel() {
+      document.getElementById('device-label').textContent =
+        (sessionDirection === 'send' ? 'Receiving on: ' : 'Sending from: ') + deviceName;
+    }
+    refreshHeaderLabel();
 
     function setStatus(text, tone) {
       statusText.textContent = text;
       statusDot.className = 'dot' + (tone ? ' ' + tone : '');
+    }
+
+    function escapeHtml(s) {
+      return (s || '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
     }
 
     function showError(msg, allowRetry = false) {
@@ -441,7 +559,7 @@
         keepAliveCtx = new AudioCtx();
         const osc = keepAliveCtx.createOscillator();
         const gain = keepAliveCtx.createGain();
-        gain.gain.value = 0.0001; // virtually silent
+        gain.gain.value = 0.0001;
         osc.connect(gain);
         gain.connect(keepAliveCtx.destination);
         osc.start();
@@ -462,7 +580,7 @@
         try {
           wakeLock = await navigator.wakeLock.request('screen');
         } catch { }
-      }         
+      }
     }
 
     async function releaseWakeLock() {
@@ -479,6 +597,35 @@
         acquireWakeLock();
       }
     });
+
+    function renderSelectedFiles() {
+      fileListEl.innerHTML = selectedFiles
+        .map((f, idx) => `
+          <div class="file-item">
+            <div class="file-info">
+              <span class="file-name">${escapeHtml(f.name)}</span>
+              <span class="file-size">${formatBytes(f.size)}</span>
+            </div>
+            <button type="button" class="file-remove" data-idx="${idx}" aria-label="Remove file">✕</button>
+          </div>`)
+        .join('');
+
+      fileListEl.querySelectorAll('.file-remove').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-idx'));
+          selectedFiles.splice(idx, 1);
+          renderSelectedFiles();
+          validateSelectedFiles();
+        });
+      });
+
+      if (selectedFiles.length > 0) {
+        const total = selectedFiles.reduce((sum, f) => sum + f.size, 0);
+        sendBtn.textContent = `Send ${selectedFiles.length} File${selectedFiles.length > 1 ? 's' : ''} (${formatBytes(total)})`;
+      } else {
+        sendBtn.textContent = 'Send Files';
+      }
+    }
 
     function validateSelectedFiles() {
       hideError();
@@ -498,10 +645,13 @@
     }
 
     fileInput.addEventListener('change', () => {
-      selectedFiles = Array.from(fileInput.files || []);
-      fileListEl.innerHTML = selectedFiles
-        .map((f) => `<div class="file-item"><span class="file-name">${f.name}</span><span class="file-size">${formatBytes(f.size)}</span></div>`)
-        .join('');
+      const picked = Array.from(fileInput.files || []);
+      for (const f of picked) {
+        const exists = selectedFiles.some((x) => x.name === f.name && x.size === f.size && x.lastModified === f.lastModified);
+        if (!exists) selectedFiles.push(f);
+      }
+      fileInput.value = '';
+      renderSelectedFiles();
       validateSelectedFiles();
     });
 
@@ -519,7 +669,13 @@
       }
       relayBadge.classList.add('show');
       setStatus('Connected (Relay mode)', 'ok');
-      sendArea.style.display = 'block';
+      if (sessionDirection === 'send') {
+        sendArea.style.display = 'none';
+        receiveArea.style.display = 'block';
+      } else {
+        sendArea.style.display = 'block';
+        receiveArea.style.display = 'none';
+      }
       if (ws && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: 'relay-mode', reason }));
       }
@@ -591,6 +747,17 @@
       reconnectTimer = setTimeout(() => connectSignaling(), delay);
     }
 
+    function setupActiveModeUI() {
+      refreshHeaderLabel();
+      if (sessionDirection === 'send') {
+        sendArea.style.display = 'none';
+        receiveArea.style.display = 'block';
+      } else {
+        receiveArea.style.display = 'none';
+        sendArea.style.display = 'block';
+      }
+    }
+
     async function connectSignaling() {
       stopHeartbeat();
       if (ws) {
@@ -613,7 +780,7 @@
       ws.onopen = () => {
         reconnectAttempts = 0;
         hideError();
-        setStatus('Waiting for receiver to accept...', '');
+        setStatus(sessionDirection === 'send' ? 'Waiting for host to send file...' : 'Waiting for receiver to accept...', '');
         ws.send(JSON.stringify({ type: 'join-session', sessionId, deviceName }));
         pingTimer = setInterval(() => {
           if (ws && ws.readyState === WebSocket.OPEN) {
@@ -626,12 +793,21 @@
         const msg = JSON.parse(event.data);
         if (msg.type === 'pong') return;
 
+        if (msg.type === 'joined-session') {
+          if (msg.direction === 'send' || msg.direction === 'receive') {
+            sessionDirection = msg.direction;
+          }
+          setupActiveModeUI();
+          return;
+        }
+
         if (msg.type === 'session-expired') {
           terminalClose = true;
           stopHeartbeat();
           setStatus('Session expired', 'bad');
           showError(msg.message || 'Session expired after 15 minutes of inactivity.');
           sendArea.style.display = 'none';
+          receiveArea.style.display = 'none';
           return;
         }
 
@@ -641,10 +817,19 @@
           setStatus(msg.code === 'SESSION_EXPIRED' ? 'Session expired' : 'Disconnected', 'bad');
           showError(msg.message || 'Connection closed.');
           sendArea.style.display = 'none';
+          receiveArea.style.display = 'none';
           return;
         }
 
         if (msg.type === 'sender-accepted') {
+          if (msg.direction === 'send' || msg.direction === 'receive') {
+            sessionDirection = msg.direction;
+          }
+          setupActiveModeUI();
+          if (sessionDirection === 'send') {
+            setStatus('Approved — waiting for P2P offer...', '');
+            return;
+          }
           if (dc && dc.readyState === 'open') return;
           if (typeof RTCPeerConnection === 'undefined') {
             activateRelayMode('WebRTC unsupported');
@@ -652,6 +837,22 @@
           }
           setStatus('Connecting (Direct P2P)...', '');
           await startWebRTC();
+          return;
+        }
+
+        if (msg.type === 'relay-mode' && sessionDirection === 'send') {
+          relayBadge.classList.add('show');
+          setStatus('Relay mode — preparing download...', 'ok');
+          return;
+        }
+
+        if (msg.type === 'relay-file-ready' && sessionDirection === 'send') {
+          await handleRelayDownloadOnPhone(base, msg);
+          return;
+        }
+
+        if (msg.type === 'offer' && sessionDirection === 'send') {
+          await handleIncomingOffer(msg.offer);
           return;
         }
 
@@ -673,8 +874,129 @@
         }
       };
 
-      ws.onerror = () => {
-        // Handled by onclose retry loop so transient Render cold-starts recover automatically
+      ws.onerror = () => { };
+    }
+
+    async function handleIncomingOffer(offer) {
+      if (pc) { try { pc.close(); } catch { } }
+      pc = new RTCPeerConnection({ iceServers });
+
+      pc.onicecandidate = (e) => {
+        if (e.candidate && ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'ice-candidate', candidate: e.candidate }));
+        }
+      };
+
+      pc.ondatachannel = (event) => {
+        const channel = event.channel;
+        channel.binaryType = 'arraybuffer';
+        dc = channel;
+
+        channel.onopen = () => {
+          setStatus('Connected (Direct P2P)', 'ok');
+        };
+
+        channel.onmessage = (msgEvent) => {
+          if (typeof msgEvent.data === 'string') {
+            const ctrl = JSON.parse(msgEvent.data);
+            if (ctrl.type === 'file-meta') {
+              rxMeta = ctrl;
+              rxChunks = [];
+              rxReceivedBytes = 0;
+              rxStartTime = Date.now();
+              isTransferring = true;
+              acquireWakeLock();
+              document.getElementById('rx-file-name').textContent = ctrl.name;
+              document.getElementById('rx-file-meta').textContent = `${formatBytes(ctrl.size || 0)} · Receiving...`;
+              document.getElementById('rx-progress-wrap').style.display = 'block';
+              setStatus('Receiving file...', '');
+            } else if (ctrl.type === 'file-end') {
+              const blob = new Blob(rxChunks, { type: (rxMeta && rxMeta.mimeType) || 'application/octet-stream' });
+              rxChunks = [];
+              finalizePhoneDownload(rxMeta, blob);
+            }
+          } else if (rxMeta) {
+            rxChunks.push(msgEvent.data);
+            rxReceivedBytes += msgEvent.data.byteLength;
+            const total = rxMeta.size || 1;
+            const pct = Math.min(100, Math.round((rxReceivedBytes / total) * 100));
+            const sec = Math.max(0.15, (Date.now() - rxStartTime) / 1000);
+            const speed = formatBytes(Math.round(rxReceivedBytes / sec)) + '/s';
+            document.getElementById('rx-progress-fill').style.width = pct + '%';
+            document.getElementById('rx-progress-pct').textContent = pct + '%';
+            document.getElementById('rx-progress-speed').textContent = speed;
+          }
+        };
+      };
+
+      await pc.setRemoteDescription(new RTCSessionDescription(offer));
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      ws.send(JSON.stringify({ type: 'answer', answer }));
+    }
+
+    async function handleRelayDownloadOnPhone(base, msg) {
+      relayBadge.classList.add('show');
+      isTransferring = true;
+      await acquireWakeLock();
+      const meta = { name: msg.name || 'file', mimeType: msg.mimeType || 'application/octet-stream', size: Number(msg.size || 0) };
+      document.getElementById('rx-file-name').textContent = meta.name;
+      document.getElementById('rx-file-meta').textContent = `${formatBytes(meta.size)} · Downloading via relay...`;
+      try {
+        const res = await fetch(`${base}${msg.downloadUrl}`);
+        if (!res.ok) throw new Error('Relay download failed');
+        const blob = await res.blob();
+        finalizePhoneDownload(meta, blob);
+      } catch (err) {
+        isTransferring = false;
+        await releaseWakeLock();
+        setStatus('Transfer failed', 'bad');
+        showError(err.message || 'Could not download file.');
+      }
+    }
+
+    function finalizePhoneDownload(meta, blob) {
+      isTransferring = false;
+      releaseWakeLock();
+      rxBlob = blob;
+      if (rxBlobUrl) { try { URL.revokeObjectURL(rxBlobUrl); } catch { } }
+      rxBlobUrl = URL.createObjectURL(blob);
+
+      const previewEl = document.getElementById('rx-preview');
+      const mime = (meta && meta.mimeType) || blob.type || '';
+      if (mime.startsWith('image/')) {
+        previewEl.innerHTML = `<img src="${rxBlobUrl}" alt="Preview" />`;
+      } else if (mime.startsWith('video/')) {
+        previewEl.innerHTML = `<video src="${rxBlobUrl}" controls playsinline></video>`;
+      } else {
+        const ext = (meta && meta.name ? meta.name.split('.').pop().toUpperCase() : 'FILE').slice(0, 6);
+        previewEl.textContent = ext + ' Ready';
+      }
+
+      document.getElementById('rx-file-meta').textContent = `${formatBytes(blob.size)} · Ready to save`;
+      document.getElementById('rx-progress-fill').style.width = '100%';
+      document.getElementById('rx-progress-pct').textContent = '100%';
+      setStatus('Done — Ready to save!', 'ok');
+
+      const saveBtn = document.getElementById('rx-save-btn');
+      saveBtn.style.display = 'inline-flex';
+      saveBtn.onclick = async () => {
+        const fileObj = new File([rxBlob], (meta && meta.name) || 'download', { type: mime || 'application/octet-stream' });
+        const isMobile = /iPhone|iPad|Android/i.test(navigator.userAgent || '');
+        if (isMobile && navigator.share && navigator.canShare && navigator.canShare({ files: [fileObj] })) {
+          try {
+            await navigator.share({ files: [fileObj], title: fileObj.name });
+            return;
+          } catch (err) {
+            if (err && err.name === 'AbortError') return;
+          }
+        }
+        const a = document.createElement('a');
+        a.href = rxBlobUrl;
+        a.download = fileObj.name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
       };
     }
 
@@ -690,14 +1012,10 @@
       const manualBtn = document.getElementById('manual-connect-btn');
 
       if (!sessionId) {
-        setStatus('Sender page opened directly', '');
+        setStatus('Share link needed', '');
         const backBtn = document.getElementById('back-to-vault-btn');
         if (backBtn) {
-          if (window.location.pathname.includes('/server/public/')) {
-            backBtn.href = '../../index.html';
-          } else {
-            backBtn.href = '/';
-          }
+          backBtn.href = window.location.pathname.includes('/server/public/') ? '../../index.html' : '/';
         }
         if (promptArea) promptArea.style.display = 'block';
         if (manualBtn && manualInput) {
@@ -708,6 +1026,7 @@
               if (val.startsWith('http://') || val.startsWith('https://')) {
                 const u = new URL(val);
                 apiBase = u.origin;
+                if (u.searchParams.get('mode') === 'download') sessionDirection = 'send';
                 const segs = u.pathname.split('/').filter(Boolean);
                 sessionId = segs[segs.length - 1] || '';
               } else {
@@ -756,7 +1075,7 @@
             rtcFallbackTimer = null;
           }
           setStatus('Connected (Direct P2P)', 'ok');
-          sendArea.style.display = 'block';
+          setupActiveModeUI();
           validateSelectedFiles();
         };
 

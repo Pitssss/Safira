@@ -42,6 +42,7 @@ interface RelayFileEntry {
 
 interface SessionRoom {
   sessionId: string;
+  direction: 'receive' | 'send';
   receiver: WebSocket;
   receiverDevice: string;
   receiverIp: string;
@@ -316,7 +317,11 @@ app.post('/api/relay/:sessionId/upload', httpRateLimit(30, 60_000), (req, res) =
       room.relayFiles.set(fileId, entry);
       room.lastActivity = Date.now();
 
-      sendJson(room.receiver, {
+      const targetPeer = String(req.query.target || '') === 'sender' && room.direction === 'send'
+        ? room.sender
+        : room.receiver;
+
+      sendJson(targetPeer, {
         type: 'relay-file-ready',
         fileId,
         name: fileName,
@@ -431,6 +436,7 @@ wss.on('connection', (ws, req) => {
     if (type === 'create-session') {
       const sessionId = String(msg.sessionId || '').trim();
       const deviceName = String(msg.deviceName || 'Safira Receiver').slice(0, 64);
+      const direction: 'receive' | 'send' = msg.direction === 'send' ? 'send' : 'receive';
 
       if (sessionId.length < 10 || !/^[A-Za-z0-9_-]+$/.test(sessionId)) {
         sendJson(ws, { type: 'error', code: 'INVALID_SESSION', message: 'Session ID must be at least 10 characters.' });
@@ -448,10 +454,11 @@ wss.on('connection', (ws, req) => {
         }
         boundSessionId = sessionId;
         role = 'receiver';
+        existing.direction = direction;
         existing.receiver = ws;
         existing.receiverDevice = deviceName;
         existing.lastActivity = Date.now();
-        sendJson(ws, { type: 'session-created', sessionId, resumed: true });
+        sendJson(ws, { type: 'session-created', sessionId, direction: existing.direction, resumed: true });
         if (existing.sender && existing.sender.readyState === WebSocket.OPEN && !existing.accepted) {
           sendJson(ws, { type: 'sender-joined', deviceName: existing.senderDevice || 'Sender' });
         }
@@ -472,6 +479,7 @@ wss.on('connection', (ws, req) => {
       role = 'receiver';
       sessions.set(sessionId, {
         sessionId,
+        direction,
         receiver: ws,
         receiverDevice: deviceName,
         receiverIp: ip,
@@ -484,7 +492,7 @@ wss.on('connection', (ws, req) => {
         relayFiles: new Map(),
       });
 
-      sendJson(ws, { type: 'session-created', sessionId });
+      sendJson(ws, { type: 'session-created', sessionId, direction });
       return;
     }
 
@@ -512,9 +520,9 @@ wss.on('connection', (ws, req) => {
       room.senderDevice = deviceName;
       room.lastActivity = Date.now();
 
-      sendJson(ws, { type: 'joined-session', sessionId, receiverDevice: room.receiverDevice });
+      sendJson(ws, { type: 'joined-session', sessionId, direction: room.direction, receiverDevice: room.receiverDevice });
       if (room.accepted) {
-        sendJson(ws, { type: 'sender-accepted' });
+        sendJson(ws, { type: 'sender-accepted', direction: room.direction });
       } else {
         sendJson(room.receiver, { type: 'sender-joined', deviceName });
       }
@@ -528,7 +536,7 @@ wss.on('connection', (ws, req) => {
 
     if (type === 'accept-sender' && role === 'receiver') {
       room.accepted = true;
-      sendJson(room.sender, { type: 'sender-accepted' });
+      sendJson(room.sender, { type: 'sender-accepted', direction: room.direction });
       return;
     }
 

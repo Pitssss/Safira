@@ -4,3 +4,8 @@ server/dist/
 server/.env
 .DS_Store
 Thumbs.db
+index.html.bak
+bg_snowy_mountain.jpg
+pokesprite.min.css
+pokesprite.min.js
+pokesprite.png

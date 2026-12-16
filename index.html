@@ -29,7 +29,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./qr-share.css?v=4">
+<link rel="stylesheet" href="./qr-share.css?v=5">
 <style>
 
 :root{
@@ -2659,6 +2659,223 @@
     transform: scale(1.05);
   }
 
+  /* Expiry Alerts Banner */
+  .cs-expiry-banner {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    border-radius: 12px;
+    background: rgba(245, 158, 11, 0.12);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    color: var(--text);
+    font-size: 13px;
+    flex-wrap: wrap;
+  }
+  .cs-expiry-banner.has-expired {
+    background: rgba(239, 68, 68, 0.12);
+    border-color: rgba(239, 68, 68, 0.35);
+  }
+  .cs-expiry-left {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-weight: 600;
+  }
+  .cs-expiry-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* Bulk Multi-Select Checkboxes & Floating Bar */
+  .cs-select-cb {
+    width: 16px;
+    height: 16px;
+    accent-color: #3B62F6;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .cs-grid-select-wrap {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    z-index: 4;
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity 0.15s ease, background 0.15s ease;
+    cursor: pointer;
+  }
+  .cs-grid-card:hover .cs-grid-select-wrap,
+  .cs-grid-card.bulk-selected .cs-grid-select-wrap {
+    opacity: 1;
+  }
+  .cs-grid-card.bulk-selected {
+    border-color: #3B62F6 !important;
+    box-shadow: 0 0 0 2px rgba(59, 98, 246, 0.35) !important;
+  }
+  .cs-table tbody tr.bulk-selected {
+    background: rgba(59, 98, 246, 0.12) !important;
+  }
+  .cs-bulk-bar {
+    position: fixed;
+    bottom: 22px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 950;
+    display: none;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border-radius: 14px;
+    background: var(--surface-2);
+    border: 1px solid rgba(99, 154, 248, 0.45);
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    max-width: calc(100vw - 24px);
+    flex-wrap: wrap;
+  }
+  .cs-bulk-bar.show {
+    display: flex;
+  }
+  .cs-bulk-count {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--primary);
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--primary-light);
+    white-space: nowrap;
+  }
+  .cs-bulk-move-select {
+    width: auto !important;
+    min-width: 130px;
+    padding: 6px 10px !important;
+    font-size: 12.5px !important;
+    border-radius: 8px !important;
+  }
+
+  /* Custom File Tags */
+  .cs-tag-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 5px;
+  }
+  .cs-tag-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(99, 154, 248, 0.14);
+    border: 1px solid rgba(99, 154, 248, 0.3);
+    color: var(--primary);
+    font-size: 10.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.12s ease;
+  }
+  .cs-tag-pill:hover {
+    background: rgba(99, 154, 248, 0.25);
+  }
+
+  /* Expanded File Previews (Audio, Markdown, CSV) */
+  .cs-audio-card {
+    width: 100%;
+    max-width: 460px;
+    padding: 24px 20px;
+    border-radius: 16px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    text-align: center;
+  }
+  .cs-md-preview {
+    width: 100%;
+    height: 100%;
+    padding: 24px 28px;
+    background: var(--surface-2);
+    color: var(--text);
+    border-radius: 10px;
+    overflow: auto;
+    line-height: 1.65;
+    font-size: 14px;
+    text-align: left;
+  }
+  .cs-md-preview h1, .cs-md-preview h2, .cs-md-preview h3 {
+    margin: 14px 0 8px 0;
+    color: var(--text);
+  }
+  .cs-md-preview code {
+    background: var(--surface-3);
+    padding: 2px 5px;
+    border-radius: 5px;
+    font-family: monospace;
+    font-size: 12.5px;
+  }
+  .cs-md-preview pre {
+    background: var(--surface);
+    padding: 12px 14px;
+    border-radius: 8px;
+    overflow-x: auto;
+    border: 1px solid var(--border);
+  }
+  .cs-csv-table-wrap {
+    width: 100%;
+    height: 100%;
+    overflow: auto;
+    background: var(--surface-2);
+    border-radius: 10px;
+    border: 1px solid var(--border);
+  }
+  .cs-csv-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+  .cs-csv-table th, .cs-csv-table td {
+    border: 1px solid var(--border-soft);
+    padding: 7px 10px;
+    text-align: left;
+    white-space: nowrap;
+  }
+  .cs-csv-table thead th {
+    background: var(--surface-3);
+    font-weight: 700;
+    position: sticky;
+    top: 0;
+  }
+  .passkey-btn {
+    width: 100%;
+    margin-top: 10px;
+    justify-content: center;
+    border: 1px solid rgba(99, 154, 248, 0.4);
+    background: rgba(59, 98, 246, 0.12);
+    color: var(--text);
+    border-radius: 9px;
+    padding: 10px 14px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .passkey-btn:hover {
+    background: rgba(59, 98, 246, 0.22);
+    border-color: var(--primary);
+  }
+
 </style>
 <!-- PDF.js for Universal PDF Rendering & Thumbnails -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -2829,6 +3046,10 @@
         <button type="submit" class="btn auth-submit-btn btn-block" id="login-btn">
           <span class="btn-spinner"></span>
           <span class="btn-text">Log in</span>
+        </button>
+        <button type="button" class="btn passkey-btn" id="btn-passkey-login" style="display:none;" onclick="unlockWithPasskey()">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 0 0 8 11a4 4 0 1 1 8 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0 0 15.171 17m3.839 1.132c.645-2.266.99-4.659.99-7.132A8 8 0 0 0 8 4.07M3 15.364c.64-1.319 1-2.8 1-4.364 0-1.457.39-2.823 1.07-4"/></svg>
+          Unlock with Passkey / Biometrics
         </button>
       </form>
       <div class="gate-error" id="login-error"></div>
@@ -3049,16 +3270,16 @@
       </div>
 
       <div style="margin-top:auto; padding-top:14px; display:flex; flex-direction:column; gap:10px;">
-        <!-- Storage Usage Widget -->
+        <!-- Dual Storage Usage Widget -->
         <div class="cs-storage-card" id="cs-storage-card">
           <div class="cs-storage-header">
             <strong id="storage-used-text">0 B</strong>
-            <span>of 1 GB used</span>
+            <span id="storage-quota-label">Cloud Sync (20 MB)</span>
           </div>
           <div class="cs-storage-bar">
             <div class="cs-storage-bar-fill" id="storage-bar-fill" style="width:0%;"></div>
           </div>
-          <div class="cs-storage-sub">All files encrypted with AES-256</div>
+          <div class="cs-storage-sub" id="storage-local-sub">Local Vault: 0 B · AES-256 Encrypted</div>
         </div>
 
         <!-- Profile Card & Logout at bottom of sidebar -->
@@ -3104,10 +3325,22 @@
         </div>
       </div>
 
+      <!-- Document Expiry Alerts Banner -->
+      <div class="cs-expiry-banner" id="cs-expiry-banner">
+        <div class="cs-expiry-left">
+          <span id="cs-expiry-icon">⏰</span>
+          <span id="cs-expiry-text">0 documents expiring soon</span>
+        </div>
+        <div class="cs-expiry-actions">
+          <button type="button" class="btn btn-ghost" style="padding:5px 11px; font-size:12px;" onclick="viewExpiringDocs()">View</button>
+          <button type="button" class="icon-btn" onclick="dismissExpiryBanner()" title="Dismiss" style="width:28px; height:28px;">✕</button>
+        </div>
+      </div>
+
       <!-- Slim Horizontal Dropzone (Design 6) -->
       <div class="cs-dropzone" id="cs-main-dropzone" onclick="openAddModal()">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" style="color:var(--text-dim); flex-shrink:0;"><path d="M12 16V4M12 4L7 9M12 4L17 9" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 17V19C4 20.1 4.9 21 6 21H18C19.1 21 20 20.1 20 19V17" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
-        <span style="font-size:13px; font-weight:500; color:var(--text-dim);">Drop files to encrypt and upload</span>
+        <span style="font-size:13px; font-weight:500; color:var(--text-dim);">Drop file(s) to encrypt and upload</span>
         <span class="cs-aes-chip">AES-256</span>
       </div>
 
@@ -3123,6 +3356,7 @@
           <button type="button" class="cs-filter-pill" data-type="videos" onclick="setFileTypeFilter('videos')">Videos</button>
         </div>
         <div class="cs-sort-wrap">
+          <button type="button" class="btn btn-ghost" id="btn-select-all" onclick="toggleSelectAllVisible()" style="padding:5px 10px; font-size:12px;">Select All</button>
           <label for="cs-sort-select" style="white-space:nowrap;">Sort by</label>
           <select id="cs-sort-select" class="cs-sort-select" onchange="setSortBy(this.value)" aria-label="Sort files">
             <option value="newest">Date: Newest</option>
@@ -3140,7 +3374,8 @@
         <table class="cs-table">
           <thead>
             <tr>
-              <th style="width:38%;">Name</th>
+              <th style="width:32px; text-align:center;"><input type="checkbox" id="cs-table-select-all" class="cs-select-cb" onchange="toggleSelectAllVisible(this.checked)" aria-label="Select all"></th>
+              <th style="width:36%;">Name</th>
               <th class="cs-hide-mobile">Category</th>
               <th class="cs-hide-mobile">Last Modified</th>
               <th class="cs-hide-mobile">File Size</th>
@@ -3154,6 +3389,18 @@
 
       <div class="cs-grid" id="doc-grid" style="display:none;"></div>
       <div class="empty" id="empty-state" style="display:none; padding:48px 20px; text-align:center;"></div>
+
+      <!-- Floating Bulk Action Bar -->
+      <div class="cs-bulk-bar" id="cs-bulk-bar">
+        <span class="cs-bulk-count" id="cs-bulk-count">0 selected</span>
+        <select id="cs-bulk-move-select" class="cs-bulk-move-select" onchange="if(this.value){ bulkMoveSelected(this.value); this.value=''; }" aria-label="Move selected to folder">
+          <option value="">Move to folder...</option>
+        </select>
+        <button type="button" class="btn btn-ghost" style="padding:6px 11px; font-size:12px;" onclick="bulkStarSelected()">★ Star</button>
+        <button type="button" class="btn btn-primary" style="padding:6px 12px; font-size:12px;" onclick="bulkDownloadZip()">⬇ ZIP</button>
+        <button type="button" class="btn btn-ghost" style="padding:6px 11px; font-size:12px; color:var(--bad);" onclick="bulkDeleteSelected()">Trash</button>
+        <button type="button" class="icon-btn" onclick="clearBulkSelection()" title="Clear selection" style="width:28px; height:28px;">✕</button>
+      </div>
     </main>
 
     <!-- Right Details Inspector Panel -->
@@ -3197,9 +3444,9 @@
             <span style="color:var(--text-dim);">Expiry</span>
             <strong id="insp-expiry" style="text-align:right; color:var(--text);">—</strong>
             <span style="color:var(--text-dim);">Encryption</span>
-            <strong style="text-align:right; color:var(--ok); display:inline-flex; align-items:center; justify-content:flex-end; gap:5px;">
+            <strong id="insp-encryption" style="text-align:right; color:var(--ok); display:inline-flex; align-items:center; justify-content:flex-end; gap:5px;">
               <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><rect x="3" y="7" width="10" height="7" rx="1.5" stroke="currentColor" stroke-width="1.4"/><path d="M5.5 7V5C5.5 3.6 6.6 2.5 8 2.5C9.4 2.5 10.5 3.6 10.5 5V7" stroke="currentColor" stroke-width="1.4"/></svg>
-              AES-256-GCM
+              <span>AES-256-GCM</span>
             </strong>
           </div>
         </div>
@@ -3219,8 +3466,11 @@
           </button>
           <div style="display:flex; gap:8px;">
             <button class="btn btn-ghost" onclick="downloadCurrentDoc()" style="flex:1; justify-content:center;">Download</button>
+            <button class="btn btn-ghost" onclick="sendCurrentDocViaQr()" style="flex:1; justify-content:center;" title="Send this file to a phone via QR">QR Send</button>
+          </div>
+          <div style="display:flex; gap:8px;">
             <button class="btn btn-ghost" onclick="editCurrentDoc()" style="flex:1; justify-content:center;">Edit</button>
-            <button class="btn btn-ghost" onclick="deleteCurrentDoc()" style="color:var(--bad); justify-content:center;" title="Delete">Delete</button>
+            <button class="btn btn-ghost" onclick="deleteCurrentDoc()" style="flex:1; color:var(--bad); justify-content:center;" title="Delete">Delete</button>
           </div>
         </div>
       </div>
@@ -3335,11 +3585,24 @@
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
           <span style="font-size:12px; color:var(--text-dim);">Cloud Sync Destination</span>
-          <span style="font-size:12px; color:var(--ok);">Cloudflare KV Online</span>
+          <span id="prof-stat-cloud" style="font-size:12px; color:var(--ok);">Cloudflare KV Online</span>
         </div>
-        <div style="display:flex; justify-content:space-between; align-items:center;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
           <span style="font-size:12px; color:var(--text-dim);">Total Saved Files</span>
           <span id="prof-stat-count" style="font-size:12px; font-weight:600; color:var(--text);">0 files</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding-top:8px; border-top:1px solid var(--border-soft); margin-bottom:8px;">
+          <span style="font-size:12px; color:var(--text-dim);">Auto-Lock Inactivity</span>
+          <select id="prof-autolock-select" onchange="saveAutoLockSetting(this.value)" style="width:auto; padding:5px 10px; font-size:12px; border-radius:7px;">
+            <option value="0">Off</option>
+            <option value="5">5 minutes</option>
+            <option value="15">15 minutes</option>
+            <option value="30">30 minutes</option>
+          </select>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+          <span style="font-size:12px; color:var(--text-dim);">Passkey / Biometrics</span>
+          <button type="button" class="btn btn-ghost" id="btn-passkey-toggle" onclick="togglePasskeyEnrollment()" style="padding:5px 10px; font-size:12px;">Enable Passkey</button>
         </div>
       </div>
       <div class="gate-error" id="prof-error" style="margin-bottom:10px;"></div>
@@ -3385,11 +3648,15 @@
       <div class="field">
         <label>File (optional)</label>
         <div class="file-drop" id="file-drop-zone">
-          <span id="file-drop-label">Click to upload a file, or drop it here</span>
-          <input type="file" id="f-file" onchange="handleFileSelect(event)">
+          <span id="file-drop-label">Click to upload file(s), or drop them here</span>
+          <input type="file" id="f-file" multiple onchange="handleFileSelect(event)">
         </div>
         <div class="file-preview" id="file-preview-box" style="display:none;"></div>
-        <div class="field-hint">No file size limit — stored locally via IndexedDB. Files up to 12 MB auto-sync to Cloudflare; larger files stay in your local vault with instant preview.</div>
+        <div class="field-hint">No file size limit — stored encrypted locally via IndexedDB. Files up to 12 MB auto-sync to Cloudflare; bind R2 for larger cloud sync.</div>
+      </div>
+      <div class="field">
+        <label>Tags (optional)</label>
+        <input type="text" id="f-tags" placeholder="e.g. travel, tax, passport (comma-separated)">
       </div>
       <div class="field">
         <label>Notes (optional)</label>
@@ -4027,10 +4294,91 @@ function openVaultDB(){
   return dbPromise;
 }
 
-async function dbGetAllDocs(userK){
+const localAesKeyCache = new Map();
+
+async function computeVaultAuthToken(userKeyStr, passHash){
+  if(!userKeyStr || !passHash) return '';
+  return await sha256('safira-auth-v1:' + String(userKeyStr) + ':' + String(passHash));
+}
+
+async function getLocalEncryptionKey(userKeyStr, passHash){
+  if(!passHash) return null;
+  const cleanUser = String(userKeyStr || '').replace(/^__trash__/, '') || 'default';
+  const cacheId = cleanUser + ':' + passHash;
+  if(localAesKeyCache.has(cacheId)) return localAesKeyCache.get(cacheId);
+  const enc = new TextEncoder();
+  const km = await crypto.subtle.importKey('raw', enc.encode(passHash), 'PBKDF2', false, ['deriveKey']);
+  const aesKey = await crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt: enc.encode('safira-local-v1:' + cleanUser), iterations: 60000, hash: 'SHA-256' },
+    km,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt']
+  );
+  localAesKeyCache.set(cacheId, aesKey);
+  return aesKey;
+}
+
+async function encryptDocForLocalDB(doc, explicitPassHash){
+  if(!doc || typeof doc !== 'object') return doc;
+  const passHash = explicitPassHash || (currentUser && currentUser.passHash);
+  const uKey = doc.userKey || (currentUser && (currentUser._key || userKey(currentUser.name)));
+  if(!passHash || !uKey || !window.crypto || !crypto.subtle) return doc;
+  if(doc.fileBlob instanceof Blob) return doc; // Keep native binary Blobs unencoded for zero-copy streaming
+
+  try{
+    const aesKey = await getLocalEncryptionKey(uKey, passHash);
+    if(!aesKey) return doc;
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const secretObj = {
+      fileDataUrl: doc.fileDataUrl || doc.dataUrl || null,
+      notes: doc.notes || ''
+    };
+    const encoded = new TextEncoder().encode(JSON.stringify(secretObj));
+    const cipherBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, aesKey, encoded);
+    const clone = { ...doc };
+    delete clone.fileDataUrl;
+    delete clone.dataUrl;
+    clone.notes = '';
+    clone._encPayload = {
+      v: 1,
+      iv: await bufferToBase64(iv),
+      ct: await bufferToBase64(cipherBuf)
+    };
+    return clone;
+  }catch(err){
+    console.warn('Local doc encryption fallback:', err);
+    return doc;
+  }
+}
+
+async function decryptDocFromLocalDB(rec, userK, explicitPassHash){
+  if(!rec || !rec._encPayload) return rec;
+  const passHash = explicitPassHash || (currentUser && currentUser.passHash);
+  const uKey = userK || rec.userKey || (currentUser && (currentUser._key || userKey(currentUser.name)));
+  if(!passHash || !uKey) return rec;
+  try{
+    const aesKey = await getLocalEncryptionKey(uKey, passHash);
+    if(!aesKey) return rec;
+    const iv = await base64ToBuffer(rec._encPayload.iv);
+    const ct = await base64ToBuffer(rec._encPayload.ct);
+    const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, aesKey, ct);
+    const parsed = JSON.parse(new TextDecoder().decode(plainBuf));
+    const out = { ...rec };
+    delete out._encPayload;
+    out.fileDataUrl = parsed.fileDataUrl || null;
+    out.notes = parsed.notes || '';
+    return out;
+  }catch(err){
+    console.warn('Could not decrypt local record:', rec.id);
+    return rec;
+  }
+}
+
+async function dbGetAllDocs(userK, explicitPassHash){
   try{
     const db = await openVaultDB();
-    return await new Promise((resolve, reject) => {
+    const rawList = await new Promise((resolve, reject) => {
       const tx = db.transaction(DB_STORE, 'readonly');
       const store = tx.objectStore(DB_STORE);
       const index = store.index('userKey');
@@ -4038,19 +4386,25 @@ async function dbGetAllDocs(userK){
       req.onsuccess = () => resolve(req.result || []);
       req.onerror = () => reject(req.error);
     });
+    const out = [];
+    for(const item of rawList){
+      out.push(await decryptDocFromLocalDB(item, userK, explicitPassHash));
+    }
+    return out;
   }catch(err){
     console.warn('Falling back from IndexedDB:', err);
     return null;
   }
 }
 
-async function dbPutDoc(doc){
+async function dbPutDoc(doc, explicitPassHash){
   try{
+    const toStore = await encryptDocForLocalDB(doc, explicitPassHash);
     const db = await openVaultDB();
     return await new Promise((resolve, reject) => {
       const tx = db.transaction(DB_STORE, 'readwrite');
       const store = tx.objectStore(DB_STORE);
-      store.put(doc);
+      store.put(toStore);
       tx.oncomplete = () => resolve(true);
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error);
@@ -4131,6 +4485,8 @@ let state = {
   editingId: null,
   detailId: null,
   fileData: null,
+  selectedIds: new Set(),
+  expiryBannerDismissed: false,
 };
 
 const INLINE_DATAURL_MAX_BYTES = 12 * 1024 * 1024; // <=12MB syncs to Cloudflare KV; >12MB stored natively as IndexedDB Blob (no size cap)
@@ -4159,7 +4515,7 @@ function revokeDocMediaUrls(docId){
   });
 }
 
-function loadFileIntoForm(file, stripExtForTitle){
+function loadFileIntoForm(file, stripExtForTitle, fileHash){
   if(!file) return;
   const nameField = document.getElementById('f-name');
   if(nameField && !nameField.value){
@@ -4179,6 +4535,7 @@ function loadFileIntoForm(file, stripExtForTitle){
       name: file.name,
       type: mime,
       size: file.size,
+      fileHash: fileHash || null,
       localOnly: true
     };
     showFilePreview(state.fileData);
@@ -4196,6 +4553,7 @@ function loadFileIntoForm(file, stripExtForTitle){
       name: file.name,
       type: mime,
       size: file.size,
+      fileHash: fileHash || null,
       localOnly: false
     };
     showFilePreview(state.fileData);
@@ -4313,6 +4671,7 @@ function showLogin(){
     card.offsetHeight;
     card.style.animation='';
   }
+  refreshPasskeyLoginButton();
   setTimeout(()=>{
     const inp = document.getElementById('login-name');
     if(inp) inp.focus();
@@ -4431,8 +4790,8 @@ async function handleSignup(){
   // Check if account already exists in cloud
   try{
     const cfg = getCloudConfig();
-    const existingCloud = await pullFromCloudflare(cfg, key);
-    if(existingCloud){
+    const existsInCloud = await checkCloudflareAccountExists(cfg, key);
+    if(existsInCloud){
       err.textContent = 'An account with this name already exists in Cloud! Please log in.';
       btn.classList.remove('loading');
       return;
@@ -4496,7 +4855,9 @@ async function handleLogin(){
     err.textContent = 'Verifying account in Cloud...';
     try{
       const cloudCfg = getCloudConfig();
-      const resData = await pullFromCloudflare(cloudCfg, key);
+      const hash = await sha256(pass);
+      const authToken = await computeVaultAuthToken(key, hash);
+      const resData = await pullFromCloudflare(cloudCfg, key, authToken);
       
       if(!resData){
         err.textContent = 'No account found with this name (local or cloud).';
@@ -4506,7 +4867,6 @@ async function handleLogin(){
 
       // Found in Cloud! Decrypt using password
       const rawEncrypted = resData.encrypted_data || resData;
-      const hash = await sha256(pass);
       let decrypted;
       try{
         decrypted = await decryptVaultPayload(rawEncrypted, hash);
@@ -4531,14 +4891,13 @@ async function handleLogin(){
       users[key] = restoredUser;
       saveUsers(users);
 
+      currentUser = restoredUser;
       if(Array.isArray(decrypted.docs)){
         for(const doc of decrypted.docs){
           doc.userKey = key;
-          await dbPutDoc(doc);
+          await dbPutDoc(doc, hash);
         }
       }
-
-      currentUser = restoredUser;
       sessionStorage.setItem(LS_SESSION, key);
       if(remember) localStorage.setItem(LS_REMEMBER, key);
 
@@ -4655,30 +5014,44 @@ async function handleForgotPasswordReset(){
   if(btn) btn.classList.add('loading');
 
   try{
+    const oldPassHash = users[key].passHash;
     const newHash = await sha256(p1);
+    const localDocs = await dbGetAllDocs(key, oldPassHash) || [];
+
     users[key].passHash = newHash;
     users[key].updatedAt = new Date().toISOString();
     saveUsers(users);
 
-    // Re-encrypt local docs to cloud if cloud sync is configured & local docs exist
+    // Re-encrypt local IndexedDB docs with the new password hash
+    for(const d of localDocs){
+      d.userKey = key;
+      await dbPutDoc(d, newHash);
+    }
+
+    // Re-encrypt cloud-eligible docs and push safely with previous auth proof
     try{
       const cfg = getCloudConfig();
-      const localDocs = await dbGetAllDocs(key) || [];
-      if(isCloudConfigured(cfg) && localDocs.length > 0){
-        let localTrash = [];
-        try{ localTrash = JSON.parse(localStorage.getItem('keepsafe_trash_' + key) || '[]'); }catch(e){}
+      const { packedDocs, cloudTrash } = buildCloudSyncPayload(localDocs, await (async () => {
+        try{ return JSON.parse(localStorage.getItem('keepsafe_trash_' + key) || '[]'); }catch(e){ return []; }
+      })());
+      if(isCloudConfigured(cfg) && packedDocs.length > 0){
         const payload = {
           app: 'Keepsafe Vault',
           version: 2,
           user: users[key],
-          docs: localDocs,
-          trash: localTrash,
+          docs: packedDocs,
+          trash: cloudTrash,
           exportedAt: new Date().toISOString()
         };
         const encrypted = await encryptVaultPayload(payload, newHash);
         const prov = cfg.provider || (cfg.cfUrl ? 'cloudflare' : (cfg.url && cfg.url.includes('supabase') ? 'supabase' : 'cloudflare'));
-        if(prov === 'cloudflare') await pushToCloudflare(cfg, key, encrypted);
-        else await pushToSupabase(cfg, key, encrypted);
+        if(prov === 'cloudflare'){
+          const nextAuth = await computeVaultAuthToken(key, newHash);
+          const prevAuth = await computeVaultAuthToken(key, oldPassHash);
+          await pushToCloudflare(cfg, key, encrypted, nextAuth, prevAuth);
+        } else {
+          await pushToSupabase(cfg, key, encrypted);
+        }
         localStorage.setItem(LS_LAST_SYNC, new Date().toISOString());
       }
     }catch(syncErr){
@@ -4721,11 +5094,13 @@ async function handleReset(){
 }
 
 function lockVault(){
+  stopAutoLockTimer();
   sessionStorage.removeItem(LS_SESSION);
   localStorage.removeItem(LS_REMEMBER);
   currentUser = null;
   isVaultHydrated = false;
   vaultHasPendingLocalChanges = false;
+  if(state && state.selectedIds) state.selectedIds.clear();
   document.getElementById('app').classList.remove('ready');
   document.getElementById('login-name').value='';
   document.getElementById('login-pass').value='';
@@ -4742,6 +5117,8 @@ async function enterApp(){
   updateProfile();
   document.getElementById('app').classList.add('ready');
   updateCloudStatusUI();
+  setupAutoLockTimer();
+  probeCloudR2Status();
   render();
   try {
     await loadDocs();
@@ -4855,6 +5232,12 @@ function openProfileModal(){
   document.getElementById('modal-profile-header-name').textContent = currentUser.name || 'User';
   document.getElementById('prof-stat-count').textContent = (state.docs ? state.docs.length : 0) + ' files';
   document.getElementById('prof-error').textContent = '';
+
+  const cloudEl = document.getElementById('prof-stat-cloud');
+  if(cloudEl) cloudEl.textContent = isCloudR2Available ? 'Cloudflare KV + R2 Online' : 'Cloudflare KV Online';
+  const alSel = document.getElementById('prof-autolock-select');
+  if(alSel) alSel.value = String(getAutoLockMinutes());
+  refreshPasskeySettingsButton();
 
   renderModalAvatarPreview();
   overlay.classList.add('show');
@@ -5469,6 +5852,9 @@ function getFileTypeMeta(doc){
   if (mime.startsWith('video/') || ['mp4', 'webm', 'mov', 'm4v', 'ogg', 'ogv', '3gp', 'mkv'].includes(ext)) {
     return { type: 'video', label: (ext && ext.length <= 4 ? ext.toUpperCase() : 'VID'), color: '#06B6D4', bg: 'rgba(6, 182, 212, 0.14)' };
   }
+  if (mime.startsWith('audio/') || ['mp3', 'wav', 'm4a', 'aac', 'flac', 'opus'].includes(ext)) {
+    return { type: 'audio', label: (ext && ext.length <= 4 ? ext.toUpperCase() : 'AUDIO'), color: '#A855F7', bg: 'rgba(168, 85, 247, 0.16)' };
+  }
   if (mime === 'application/pdf' || ext === 'pdf') {
     return { type: 'pdf', label: 'PDF', color: '#EF4444', bg: 'rgba(239, 68, 68, 0.14)' };
   }
@@ -5478,7 +5864,7 @@ function getFileTypeMeta(doc){
   if (['zip', 'rar', '7z', 'tar', 'gz'].includes(ext) || mime.includes('zip')) {
     return { type: 'zip', label: ext.toUpperCase() || 'ZIP', color: '#F59E0B', bg: 'rgba(245, 158, 11, 0.14)' };
   }
-  if (['js', 'ts', 'html', 'css', 'json', 'py', 'java', 'sql', 'cpp', 'c'].includes(ext)) {
+  if (['js', 'ts', 'html', 'css', 'json', 'md', 'markdown', 'py', 'java', 'sql', 'cpp', 'c'].includes(ext)) {
     return { type: 'code', label: ext.toUpperCase() || 'CODE', color: '#8B5CF6', bg: 'rgba(139, 92, 246, 0.14)' };
   }
   return { type: 'file', label: ext ? ext.toUpperCase() : 'DOC', color: '#3B82F6', bg: 'rgba(59, 130, 246, 0.14)' };
@@ -5538,6 +5924,16 @@ function updateInspector(doc){
   const fMeta = getFileTypeMeta(doc);
   const cat = (typeof CAT_MAP !== 'undefined' && CAT_MAP[doc.category]) ? CAT_MAP[doc.category] : { label: getCatLabel(doc.category), color: '#3B82F6' };
 
+  const encEl = document.getElementById('insp-encryption');
+  if(encEl){
+    const isBlobOnly = doc.fileBlob instanceof Blob || doc.localOnly;
+    const span = encEl.querySelector('span');
+    if(span){
+      span.textContent = isBlobOnly ? (doc.r2Key ? 'R2 Encrypted' : 'Local Device') : 'AES-256-GCM';
+    }
+    encEl.style.color = isBlobOnly ? 'var(--primary)' : 'var(--ok)';
+  }
+
   const previewKey = doc.id + ':' + (doc.updatedAt || '');
   if(box && lastInspectorPreviewKey !== previewKey){
     lastInspectorPreviewKey = previewKey;
@@ -5547,6 +5943,7 @@ function updateInspector(doc){
     const fileUrl = getDocMediaUrl(doc);
     const isDocPdf = isPdfDoc(doc);
     const isDocVideo = isVideoDoc(doc);
+    const isDocAudio = isAudioDoc(doc);
     const pdfThumb = doc.pdfThumbnail || pdfThumbCache.get(doc.id);
     const vidThumb = doc.videoThumbnail || (typeof videoThumbCache !== 'undefined' && videoThumbCache.get(doc.id));
 
@@ -5563,6 +5960,8 @@ function updateInspector(doc){
         '</div>' +
       '</div>';
       if(!vidThumb) getVideoThumbnailUrl(doc);
+    } else if(isDocAudio && fileUrl){
+      box.innerHTML = '<div onclick="event.stopPropagation();" style="width:100%; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; padding:12px; background:radial-gradient(circle at 50% 35%, rgba(168,85,247,0.18), transparent 75%);"><span style="font-size:12px; font-weight:800; color:#A855F7;">🎵 ' + fMeta.label + '</span><audio controls src="' + fileUrl + '" style="width:100%; height:36px;"></audio></div>';
     } else if(isDocPdf && pdfThumb){
       box.innerHTML = '<img src="' + pdfThumb + '" decoding="async" style="width:100%; height:100%; object-fit:contain; padding:6px; background:var(--bg); border-radius:var(--radius-m);">';
     } else if(isDocPdf){
@@ -5574,9 +5973,13 @@ function updateInspector(doc){
   }
 
   if(tags){
+    const customTagPills = Array.isArray(doc.tags)
+      ? doc.tags.map(t => '<button type="button" class="cs-tag-pill" onclick="filterByTag(\'' + escapeHtml(t) + '\')">#' + escapeHtml(t) + '</button>').join('')
+      : '';
     tags.innerHTML = '<span class="cs-badge-pill" style="background:' + cat.color + '18; color:' + cat.color + '; border:1px solid ' + cat.color + '33;"><span class="cs-folder-dot" style="background:' + cat.color + '; width:6px; height:6px;"></span>' + escapeHtml(cat.label) + '</span>' +
                      '<span class="cs-badge-pill" style="background:' + fMeta.bg + '; color:' + fMeta.color + '; border:1px solid ' + fMeta.color + '33;">' + fMeta.label + '</span>' +
-                     (doc.starred ? '<span class="cs-badge-pill" style="background:rgba(245,158,11,0.16); color:#F59E0B; border:1px solid rgba(245,158,11,0.3);">★ Starred</span>' : '');
+                     (doc.starred ? '<span class="cs-badge-pill" style="background:rgba(245,158,11,0.16); color:#F59E0B; border:1px solid rgba(245,158,11,0.3);">★ Starred</span>' : '') +
+                     customTagPills;
   }
 
   if(type) type.textContent = fMeta.label;
@@ -5587,7 +5990,13 @@ function updateInspector(doc){
   if(notes) notes.textContent = doc.notes || 'No description notes provided.';
 }
 
-const VAULT_STORAGE_QUOTA_BYTES = 1024 * 1024 * 1024; // 1 GB
+const VAULT_CLOUD_KV_QUOTA_BYTES = 20 * 1024 * 1024; // 20 MB Cloudflare KV sync budget
+let browserStorageQuotaBytes = null;
+if(navigator.storage && navigator.storage.estimate){
+  navigator.storage.estimate().then(est => {
+    if(est && est.quota) browserStorageQuotaBytes = est.quota;
+  }).catch(() => {});
+}
 
 function getDocSizeBytes(doc){
   if(!doc) return 0;
@@ -5608,13 +6017,30 @@ function formatStorageBytes(bytes){
 
 function updateStorageWidget(){
   const usedEl = document.getElementById('storage-used-text');
+  const quotaLbl = document.getElementById('storage-quota-label');
+  const localSubEl = document.getElementById('storage-local-sub');
   const fillEl = document.getElementById('storage-bar-fill');
-  if(!usedEl && !fillEl) return;
+  if(!usedEl && !fillEl && !localSubEl) return;
+
   const allItems = [...(state.docs || []), ...(state.trash || [])];
-  const totalBytes = allItems.reduce((sum, d) => sum + getDocSizeBytes(d), 0);
-  if(usedEl) usedEl.textContent = formatStorageBytes(totalBytes);
+  let cloudRawBytes = 0;
+  let totalLocalBytes = 0;
+  for(const d of allItems){
+    const sz = getDocSizeBytes(d);
+    totalLocalBytes += sz;
+    if(!(d.fileBlob instanceof Blob) && !d.localOnly){
+      cloudRawBytes += sz;
+    }
+  }
+
+  if(usedEl) usedEl.textContent = formatStorageBytes(cloudRawBytes);
+  if(quotaLbl) quotaLbl.textContent = isCloudR2Available ? 'of 20 MB KV (+ R2)' : 'of 20 MB Cloud KV';
+  if(localSubEl){
+    const quotaNote = browserStorageQuotaBytes ? ' / ' + formatStorageBytes(browserStorageQuotaBytes) : '';
+    localSubEl.textContent = 'Local Vault: ' + formatStorageBytes(totalLocalBytes) + quotaNote + ' · AES-256';
+  }
   if(fillEl){
-    const pct = totalBytes > 0 ? Math.min(100, (totalBytes / VAULT_STORAGE_QUOTA_BYTES) * 100) : 0;
+    const pct = cloudRawBytes > 0 ? Math.min(100, (cloudRawBytes / VAULT_CLOUD_KV_QUOTA_BYTES) * 100) : 0;
     fillEl.style.width = pct === 0 ? '0%' : ('max(3px, ' + pct.toFixed(2) + '%)');
     if(pct >= 90){
       fillEl.style.background = 'var(--bad)';
@@ -5930,8 +6356,277 @@ async function toggleStar(id, ev){
 const dbSaveDoc = typeof dbPutDoc !== 'undefined' ? dbPutDoc : function(){};
 
 
+function sendCurrentDocViaQr(){
+  const doc = getActiveDoc(currentSelectedDocId || state.detailId);
+  if(!doc){ showToast('Select a document to send via QR'); return; }
+  if(typeof window.openQrSendModal === 'function'){
+    window.openQrSendModal(doc.id);
+  }
+}
+
+/* ================= EXPIRY ALERTS BANNER ================= */
+function renderExpiryBanner(){
+  const banner = document.getElementById('cs-expiry-banner');
+  const textEl = document.getElementById('cs-expiry-text');
+  if(!banner || !textEl) return;
+  if(state.expiryBannerDismissed || state.category === '__trash__'){
+    banner.style.display = 'none';
+    return;
+  }
+  const activeDocs = state.docs || [];
+  let expiredCount = 0;
+  let expiringCount = 0;
+  for(const d of activeDocs){
+    const st = computeStatus(d);
+    if(st === 'expired') expiredCount++;
+    else if(st === 'expiring') expiringCount++;
+  }
+  if(expiredCount === 0 && expiringCount === 0){
+    banner.style.display = 'none';
+    return;
+  }
+  const parts = [];
+  if(expiredCount > 0) parts.push(`${expiredCount} expired`);
+  if(expiringCount > 0) parts.push(`${expiringCount} expiring within 60 days`);
+  textEl.textContent = 'Document alert: ' + parts.join(' · ');
+  banner.classList.toggle('has-expired', expiredCount > 0);
+  banner.style.display = 'flex';
+}
+
+function viewExpiringDocs(){
+  const hasExpired = (state.docs || []).some(d => computeStatus(d) === 'expired');
+  state.category = '__all__';
+  state.status = hasExpired ? 'expired' : 'expiring';
+  state.fileType = 'all';
+  render();
+  showToast('Showing ' + state.status + ' documents (tap "All Files" to reset)');
+}
+
+function dismissExpiryBanner(){
+  state.expiryBannerDismissed = true;
+  const banner = document.getElementById('cs-expiry-banner');
+  if(banner) banner.style.display = 'none';
+}
+
+/* ================= MULTI-SELECT BULK ACTIONS & PURE-JS ZIP ================= */
+let lastFilteredDocs = [];
+
+function toggleDocSelect(docId, ev){
+  if(ev) ev.stopPropagation();
+  if(!state.selectedIds) state.selectedIds = new Set();
+  if(state.selectedIds.has(docId)) state.selectedIds.delete(docId);
+  else state.selectedIds.add(docId);
+  render();
+}
+
+function toggleSelectAllVisible(forceVal){
+  if(!state.selectedIds) state.selectedIds = new Set();
+  const visible = lastFilteredDocs || [];
+  if(visible.length === 0) return;
+  const allSelected = typeof forceVal === 'boolean'
+    ? !forceVal
+    : visible.every(d => state.selectedIds.has(d.id));
+  if(allSelected){
+    visible.forEach(d => state.selectedIds.delete(d.id));
+  } else {
+    visible.forEach(d => state.selectedIds.add(d.id));
+  }
+  render();
+}
+
+function clearBulkSelection(){
+  if(state.selectedIds) state.selectedIds.clear();
+  render();
+}
+
+function updateBulkBar(filtered){
+  const bar = document.getElementById('cs-bulk-bar');
+  const countEl = document.getElementById('cs-bulk-count');
+  const moveSel = document.getElementById('cs-bulk-move-select');
+  const headCb = document.getElementById('cs-table-select-all');
+  const selAllBtn = document.getElementById('btn-select-all');
+
+  const count = state.selectedIds ? state.selectedIds.size : 0;
+  if(countEl) countEl.textContent = `${count} selected`;
+  if(bar) bar.classList.toggle('show', count > 0);
+  if(headCb){
+    headCb.checked = filtered.length > 0 && filtered.every(d => state.selectedIds.has(d.id));
+  }
+  if(selAllBtn){
+    selAllBtn.textContent = (filtered.length > 0 && filtered.every(d => state.selectedIds.has(d.id))) ? 'Deselect All' : 'Select All';
+  }
+  if(moveSel && moveSel.options.length <= 1 && typeof CATEGORIES !== 'undefined'){
+    moveSel.innerHTML = '<option value="">Move to folder...</option>' +
+      CATEGORIES.map(c => `<option value="${c.id}">${escapeHtml(c.label)}</option>`).join('');
+  }
+}
+
+async function bulkMoveSelected(targetCat){
+  if(!targetCat || !state.selectedIds || state.selectedIds.size === 0) return;
+  let moved = 0;
+  for(const d of state.docs){
+    if(state.selectedIds.has(d.id)){
+      d.category = targetCat;
+      d.updatedAt = new Date().toISOString();
+      await dbPutDoc(d);
+      moved++;
+    }
+  }
+  state.selectedIds.clear();
+  render();
+  showToast(`Moved ${moved} file(s) to ${getCatLabel(targetCat)}`);
+  const cfg = getCloudConfig();
+  if(isCloudConfigured(cfg) && cfg.autosync !== false) syncVaultToCloud(true);
+}
+
+async function bulkStarSelected(){
+  if(!state.selectedIds || state.selectedIds.size === 0) return;
+  const targets = state.docs.filter(d => state.selectedIds.has(d.id));
+  const shouldStar = targets.some(d => !d.starred);
+  for(const d of targets){
+    d.starred = shouldStar;
+    d.updatedAt = new Date().toISOString();
+    await dbPutDoc(d);
+  }
+  state.selectedIds.clear();
+  render();
+  showToast(shouldStar ? `Starred ${targets.length} file(s)` : `Unstarred ${targets.length} file(s)`);
+  const cfg = getCloudConfig();
+  if(isCloudConfigured(cfg) && cfg.autosync !== false) syncVaultToCloud(true);
+}
+
+async function bulkDeleteSelected(){
+  if(!state.selectedIds || state.selectedIds.size === 0) return;
+  const ids = Array.from(state.selectedIds);
+  if(state.category === '__trash__'){
+    if(!confirm(`Permanently delete ${ids.length} item(s) from Trash?`)) return;
+    state.trash = (state.trash || []).filter(d => !state.selectedIds.has(d.id));
+    for(const id of ids){ await dbDeleteDoc(id); revokeDocMediaUrls(id); }
+    await saveTrash();
+    state.selectedIds.clear();
+    render();
+    showToast(`Deleted ${ids.length} item(s) permanently`);
+    return;
+  }
+  if(!confirm(`Move ${ids.length} selected file(s) to Trash?`)) return;
+  const movedDocs = state.docs.filter(d => state.selectedIds.has(d.id));
+  state.docs = state.docs.filter(d => !state.selectedIds.has(d.id));
+  if(!state.trash) state.trash = [];
+  for(const d of movedDocs){
+    state.trash.unshift({ ...d, trashedAt: new Date().toISOString() });
+    await dbDeleteDoc(d.id);
+  }
+  await saveTrash();
+  state.selectedIds.clear();
+  render();
+  showToast(`Moved ${movedDocs.length} file(s) to Trash`);
+  const cfg = getCloudConfig();
+  if(isCloudConfigured(cfg) && cfg.autosync !== false) syncVaultToCloud(true, { allowEmpty: true });
+}
+
+function crc32Bytes(u8){
+  let c = 0xFFFFFFFF;
+  for(let i = 0; i < u8.length; i++){
+    c ^= u8[i];
+    for(let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xEDB88320 & -(c & 1));
+  }
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+
+function buildZipBlob(entries){
+  const encoder = new TextEncoder();
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+  for(const entry of entries){
+    const nameBytes = encoder.encode(entry.name);
+    const data = entry.bytes;
+    const crc = crc32Bytes(data);
+    const lh = new ArrayBuffer(30);
+    const lv = new DataView(lh);
+    lv.setUint32(0, 0x04034B50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(8, 0, true);
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, data.length, true);
+    lv.setUint32(22, data.length, true);
+    lv.setUint16(26, nameBytes.length, true);
+    localParts.push(new Uint8Array(lh), nameBytes, data);
+
+    const ch = new ArrayBuffer(46);
+    const cv = new DataView(ch);
+    cv.setUint32(0, 0x02014B50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, data.length, true);
+    cv.setUint32(24, data.length, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint32(42, offset, true);
+    centralParts.push(new Uint8Array(ch), nameBytes);
+
+    offset += 30 + nameBytes.length + data.length;
+  }
+  const cdSize = centralParts.reduce((s, a) => s + a.length, 0);
+  const eocd = new ArrayBuffer(22);
+  const ev = new DataView(eocd);
+  ev.setUint32(0, 0x06054B50, true);
+  ev.setUint16(8, entries.length, true);
+  ev.setUint16(10, entries.length, true);
+  ev.setUint32(12, cdSize, true);
+  ev.setUint32(16, offset, true);
+  return new Blob([...localParts, ...centralParts, new Uint8Array(eocd)], { type: 'application/zip' });
+}
+
+async function bulkDownloadZip(){
+  if(!state.selectedIds || state.selectedIds.size === 0) return;
+  const targets = [...state.docs, ...(state.trash || [])].filter(d => state.selectedIds.has(d.id));
+  if(targets.length === 0) return;
+  showToast('Building ZIP archive...');
+  const usedNames = new Set();
+  const entries = [];
+  for(const d of targets){
+    let bytes = null;
+    if(d.fileBlob instanceof Blob){
+      bytes = new Uint8Array(await d.fileBlob.arrayBuffer());
+    } else {
+      const url = getDocMediaUrl(d);
+      if(url){
+        try{ bytes = new Uint8Array(await (await fetch(url)).arrayBuffer()); }catch(e){}
+      }
+    }
+    if(!bytes) continue;
+    let fname = d.fileName || d.name || 'document';
+    if(usedNames.has(fname)) fname = d.id.slice(-4) + '_' + fname;
+    usedNames.add(fname);
+    entries.push({ name: fname, bytes });
+  }
+  if(entries.length === 0){
+    showToast('Selected items have no downloadable files', true);
+    return;
+  }
+  const zipBlob = buildZipBlob(entries);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(zipBlob);
+  a.download = `safira-vault-${new Date().toISOString().slice(0,10)}.zip`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => { try{ URL.revokeObjectURL(a.href); }catch(e){} }, 10000);
+  showToast(`Downloaded ${entries.length} file(s) as ZIP!`);
+}
+
+function filterByTag(tag){
+  const search = document.getElementById('search-input');
+  if(search){
+    search.value = '#' + tag;
+    render();
+  }
+}
+
 function render(){
   updateStorageWidget();
+  renderExpiryBanner();
   const btnTableMode = document.getElementById('btn-view-table');
   const btnGridMode = document.getElementById('btn-view-grid');
   if(btnTableMode) btnTableMode.classList.toggle('active', currentViewMode === 'table');
@@ -5958,13 +6653,22 @@ function render(){
       return false;
     }
     if(q){
-      const hay = ((d.name || '') + ' ' + (d.fileName || '') + ' ' + getCatLabel(d.category) + ' ' + (d.notes || '')).toLowerCase();
-      if(!hay.includes(q)) return false;
+      if(q.startsWith('#')){
+        const tagQ = q.slice(1);
+        const docTags = Array.isArray(d.tags) ? d.tags.map(t => t.toLowerCase()) : [];
+        if(!docTags.some(t => t.includes(tagQ))) return false;
+      } else {
+        const tagStr = Array.isArray(d.tags) ? d.tags.join(' ') : '';
+        const hay = ((d.name || '') + ' ' + (d.fileName || '') + ' ' + getCatLabel(d.category) + ' ' + (d.notes || '') + ' ' + tagStr).toLowerCase();
+        if(!hay.includes(q)) return false;
+      }
     }
     return true;
   });
 
   const filtered = sortDocsList(filteredRaw, state.sortBy || 'newest');
+  lastFilteredDocs = filtered;
+  updateBulkBar(filtered);
 
   const counts = {};
   CATEGORIES.forEach(c => counts[c.id] = 0);
@@ -6059,13 +6763,18 @@ function render(){
     if(tableBody && currentViewMode === 'table'){
       tableBody.innerHTML = filtered.map(d => {
         const isSelected = d.id === currentSelectedDocId;
+        const isBulkChecked = state.selectedIds && state.selectedIds.has(d.id);
         const modified = isTrashView ? ('Deleted ' + (d.trashedAt ? new Date(d.trashedAt).toLocaleDateString() : 'recently')) : (d.updatedAt ? new Date(d.updatedAt).toLocaleDateString() : 'Recent');
         const fileUrl = getDocMediaUrl(d);
         const isImg = fileUrl && ((d.fileType && d.fileType.startsWith('image/')) || fileUrl.startsWith('data:image/'));
         const fMeta = getFileTypeMeta(d);
         const cat = (typeof CAT_MAP !== 'undefined' && CAT_MAP[d.category]) ? CAT_MAP[d.category] : { label: getCatLabel(d.category), color: '#3B82F6' };
+        const tagsHtml = Array.isArray(d.tags) && d.tags.length > 0
+          ? '<div class="cs-tag-row">' + d.tags.slice(0, 3).map(t => '<span class="cs-tag-pill" onclick="event.stopPropagation(); filterByTag(\'' + escapeHtml(t) + '\')">#' + escapeHtml(t) + '</span>').join('') + '</div>'
+          : '';
 
-        return '<tr data-id="' + d.id + '" data-context-target="file" class="' + (isSelected ? 'selected' : '') + '" onclick="selectDoc(\'' + d.id + '\')" oncontextmenu="handleDocContextMenu(event, \'' + d.id + '\')">' +
+        return '<tr data-id="' + d.id + '" data-context-target="file" class="' + (isSelected ? 'selected ' : '') + (isBulkChecked ? 'bulk-selected' : '') + '" onclick="selectDoc(\'' + d.id + '\')" oncontextmenu="handleDocContextMenu(event, \'' + d.id + '\')">' +
+          '<td style="text-align:center;" onclick="event.stopPropagation(); toggleDocSelect(\'' + d.id + '\', event)"><input type="checkbox" class="cs-select-cb" ' + (isBulkChecked ? 'checked' : '') + ' aria-label="Select row"></td>' +
           '<td>' +
             '<div class="cs-file-cell">' +
               (function(){
@@ -6087,6 +6796,7 @@ function render(){
               '<div style="min-width:0;">' +
                 '<div class="cs-file-name-text" style="font-weight:600; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:200px;">' + escapeHtml(d.name || d.fileName || 'Untitled') + '</div>' +
                 '<div style="font-size:11.5px; color:var(--text-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + extLabel(d) + ' · ' + escapeHtml(cat.label) + '</div>' +
+                tagsHtml +
               '</div>' +
             '</div>' +
           '</td>' +
@@ -6175,9 +6885,14 @@ function render(){
             '</div>';
 
         const displayName = escapeHtml(d.name || d.fileName || 'Untitled');
+        const isBulkChecked = state.selectedIds && state.selectedIds.has(d.id);
+        const cardTagsHtml = Array.isArray(d.tags) && d.tags.length > 0
+          ? '<div class="cs-tag-row">' + d.tags.slice(0, 2).map(t => '<span class="cs-tag-pill" onclick="event.stopPropagation(); filterByTag(\'' + escapeHtml(t) + '\')">#' + escapeHtml(t) + '</span>').join('') + '</div>'
+          : '';
 
-        return '<div class="cs-grid-card ' + (isSelected ? 'selected' : '') + '" data-id="' + d.id + '" data-context-target="file" onclick="selectDoc(\'' + d.id + '\')" ondblclick="openFullscreenPreview(\'' + d.id + '\')" oncontextmenu="handleDocContextMenu(event, \'' + d.id + '\')">' +
+        return '<div class="cs-grid-card ' + (isSelected ? 'selected ' : '') + (isBulkChecked ? 'bulk-selected' : '') + '" data-id="' + d.id + '" data-context-target="file" onclick="selectDoc(\'' + d.id + '\')" ondblclick="openFullscreenPreview(\'' + d.id + '\')" oncontextmenu="handleDocContextMenu(event, \'' + d.id + '\')">' +
           '<div class="cs-grid-media-wrap">' +
+            '<div class="cs-grid-select-wrap" onclick="event.stopPropagation(); toggleDocSelect(\'' + d.id + '\', event)" title="Select"><input type="checkbox" class="cs-select-cb" ' + (isBulkChecked ? 'checked' : '') + ' aria-label="Select card"></div>' +
             '<div class="cs-grid-media" id="doc-thumb-' + d.id + '">' + mediaInner + '</div>' +
             quickActionsHtml +
           '</div>' +
@@ -6185,8 +6900,9 @@ function render(){
             '<div style="min-width:0; flex:1;">' +
               '<div class="cs-grid-title" title="' + displayName + '">' + displayName + '</div>' +
               '<div class="cs-grid-size">' + formatDocSize(d) + '</div>' +
+              cardTagsHtml +
             '</div>' +
-            '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" style="color:var(--text-faint); flex-shrink:0;" title="AES-256 Encrypted"><rect x="3" y="7" width="10" height="7" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 7V5C5.5 3.6 6.6 2.5 8 2.5C9.4 2.5 10.5 3.6 10.5 5V7" stroke="currentColor" stroke-width="1.3"/></svg>' +
+            '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" style="color:var(--text-faint); flex-shrink:0;" title="Encrypted"><rect x="3" y="7" width="10" height="7" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 7V5C5.5 3.6 6.6 2.5 8 2.5C9.4 2.5 10.5 3.6 10.5 5V7" stroke="currentColor" stroke-width="1.3"/></svg>' +
           '</div>' +
         '</div>';
       }).join('');
@@ -6258,6 +6974,8 @@ function openAddModal(){
   document.getElementById('f-name').value='';
   document.getElementById('f-category').value = state.category!=='__all__' ? state.category : 'other';
   document.getElementById('f-expiry').value='';
+  const fTagsEl = document.getElementById('f-tags');
+  if(fTagsEl) fTagsEl.value = '';
   document.getElementById('f-notes').value='';
   state.fileData = null;
   resetFilePreview();
@@ -6271,6 +6989,8 @@ function openEditModal(doc){
   document.getElementById('f-name').value = doc.name;
   document.getElementById('f-category').value = doc.category;
   document.getElementById('f-expiry').value = doc.expiry || '';
+  const fTagsEl = document.getElementById('f-tags');
+  if(fTagsEl) fTagsEl.value = Array.isArray(doc.tags) ? doc.tags.join(', ') : '';
   document.getElementById('f-notes').value = doc.notes || '';
   const existingUrl = getDocMediaUrl(doc);
   if(existingUrl){
@@ -6321,10 +7041,134 @@ function removeFile(){
   state.fileData = null;
   resetFilePreview();
 }
-function handleFileSelect(e){
-  const file = e.target.files[0];
-  if(!file) return;
-  loadFileIntoForm(file, false);
+function parseTagInput(raw){
+  if(!raw) return [];
+  const seen = new Set();
+  const out = [];
+  for(const part of String(raw).split(',')){
+    const clean = part.trim().replace(/^#+/, '').toLowerCase().slice(0, 28);
+    if(clean && !seen.has(clean)){
+      seen.add(clean);
+      out.push(clean);
+    }
+  }
+  return out.slice(0, 10);
+}
+
+async function computeFileFingerprint(file){
+  if(!file) return null;
+  if(file.size <= 25 * 1024 * 1024 && window.crypto && crypto.subtle){
+    try{
+      const buf = await file.arrayBuffer();
+      const digest = await crypto.subtle.digest('SHA-256', buf);
+      return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }catch(e){}
+  }
+  return `${file.name}|${file.size}|${file.lastModified || 0}`;
+}
+
+function findDuplicateDoc(file, fingerprint){
+  const list = state.docs || [];
+  return list.find(d =>
+    (fingerprint && d.fileHash && d.fileHash === fingerprint) ||
+    ((d.fileName || d.name) === file.name && getDocSizeBytes(d) === file.size)
+  ) || null;
+}
+
+async function batchImportFiles(fileList){
+  const files = Array.from(fileList || []);
+  if(files.length === 0) return;
+  const userK = currentUser._key || userKey(currentUser.name);
+  const activeCat = (!['__all__', '__starred__', '__trash__'].includes(state.category)) ? state.category : 'other';
+  let added = 0;
+  let skippedDup = 0;
+  let needsCloudSync = false;
+
+  for(let i = 0; i < files.length; i++){
+    const file = files[i];
+    showToast(`Encrypting & adding ${i + 1} of ${files.length}: ${file.name}`);
+    const fp = await computeFileFingerprint(file);
+    const dup = findDuplicateDoc(file, fp);
+    if(dup){
+      if(!confirm(`"${file.name}" looks like a duplicate of "${dup.name}". Add anyway?`)){
+        skippedDup++;
+        continue;
+      }
+    }
+    const mime = file.type || 'application/octet-stream';
+    const isLarge = file.size > INLINE_DATAURL_MAX_BYTES;
+    let dataUrl = null;
+    if(!isLarge){
+      dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = ev => resolve(ev.target.result);
+        reader.onerror = () => reject(new Error('Read error'));
+        reader.readAsDataURL(file);
+      });
+    } else {
+      needsCloudSync = needsCloudSync || isCloudR2Available;
+    }
+    if(!isLarge) needsCloudSync = true;
+
+    const newDoc = {
+      id: 'd' + Date.now() + Math.random().toString(36).slice(2, 7),
+      userKey: userK,
+      name: file.name,
+      category: activeCat,
+      expiry: '',
+      tags: [],
+      notes: '',
+      fileDataUrl: dataUrl,
+      fileBlob: isLarge ? file : null,
+      localOnly: isLarge,
+      fileHash: fp,
+      fileName: file.name,
+      fileType: mime,
+      fileSize: file.size,
+      addedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      starred: false
+    };
+    state.docs.unshift(newDoc);
+    await dbPutDoc(newDoc);
+    if(isLarge && isCloudR2Available){
+      syncR2LargeDoc(newDoc).catch(() => {});
+    }
+    added++;
+  }
+
+  vaultHasPendingLocalChanges = true;
+  if(added > 0){
+    state.status = '__all__';
+    currentSelectedDocId = state.docs[0] ? state.docs[0].id : null;
+  }
+  closeDocModal();
+  render();
+  showToast(`Added ${added} file(s)${skippedDup ? ` (${skippedDup} duplicate skipped)` : ''}!`);
+  const cfg = getCloudConfig();
+  if(needsCloudSync && isCloudConfigured(cfg) && cfg.autosync !== false){
+    syncVaultToCloud(true);
+  }
+}
+
+async function handleFileSelect(e){
+  const files = e.target.files ? Array.from(e.target.files) : [];
+  if(files.length === 0) return;
+  if(files.length > 1){
+    await batchImportFiles(files);
+    e.target.value = '';
+    return;
+  }
+  const file = files[0];
+  const fp = await computeFileFingerprint(file);
+  const dup = findDuplicateDoc(file, fp);
+  if(dup && !state.editingId){
+    if(!confirm(`"${file.name}" matches an existing file ("${dup.name}"). Upload duplicate anyway?`)){
+      e.target.value = '';
+      return;
+    }
+  }
+  loadFileIntoForm(file, false, fp);
 }
 
 async function saveDocument(){
@@ -6332,6 +7176,7 @@ async function saveDocument(){
   if(!name){ showToast('Give the document a name', true); document.getElementById('f-name').focus(); return; }
   const category = document.getElementById('f-category').value;
   const expiry = document.getElementById('f-expiry').value;
+  const tags = parseTagInput(document.getElementById('f-tags')?.value || '');
   const notes = document.getElementById('f-notes').value.trim();
   const userK = currentUser._key || userKey(currentUser.name);
 
@@ -6339,7 +7184,7 @@ async function saveDocument(){
   if(state.editingId){
     targetDoc = state.docs.find(d=>d.id===state.editingId);
     if(targetDoc){
-      targetDoc.name = name; targetDoc.category = category; targetDoc.expiry = expiry; targetDoc.notes = notes;
+      targetDoc.name = name; targetDoc.category = category; targetDoc.expiry = expiry; targetDoc.tags = tags; targetDoc.notes = notes;
       targetDoc.userKey = userK;
       targetDoc.updatedAt = new Date().toISOString();
       if(state.fileData){
@@ -6347,6 +7192,7 @@ async function saveDocument(){
         targetDoc.fileDataUrl = state.fileData.dataUrl || null;
         targetDoc.fileBlob = state.fileData.blob || null;
         targetDoc.localOnly = !!state.fileData.localOnly;
+        targetDoc.fileHash = state.fileData.fileHash || targetDoc.fileHash || null;
         targetDoc.pdfThumbnail = state.fileData.pdfThumbnail || null;
         targetDoc.fileName = state.fileData.name;
         targetDoc.fileType = state.fileData.type;
@@ -6360,10 +7206,12 @@ async function saveDocument(){
       name: name,
       category: category,
       expiry: expiry,
+      tags: tags,
       notes: notes,
       fileDataUrl: state.fileData ? (state.fileData.dataUrl || null) : null,
       fileBlob: state.fileData ? (state.fileData.blob || null) : null,
       localOnly: state.fileData ? !!state.fileData.localOnly : false,
+      fileHash: state.fileData ? (state.fileData.fileHash || null) : null,
       pdfThumbnail: state.fileData ? (state.fileData.pdfThumbnail || null) : null,
       fileName: state.fileData ? state.fileData.name : null,
       fileType: state.fileData ? state.fileData.type : null,
@@ -6393,13 +7241,16 @@ async function saveDocument(){
   if(targetDoc) {
     const putOk = await dbPutDoc(targetDoc);
     if(!putOk) await saveDocs();
+    if(targetDoc.fileBlob instanceof Blob && isCloudR2Available){
+      syncR2LargeDoc(targetDoc).catch(() => {});
+    }
   } else {
     await saveDocs();
   }
 
   // Background Cloud Sync for cloud-eligible docs
   const cloudCfg = getCloudConfig();
-  if(isCloudConfigured(cloudCfg) && cloudCfg.autosync !== false && (!targetDoc || !targetDoc.localOnly)){
+  if(isCloudConfigured(cloudCfg) && cloudCfg.autosync !== false && (!targetDoc || !targetDoc.localOnly || isCloudR2Available)){
     syncVaultToCloud(true);
   }
 }
@@ -6439,6 +7290,7 @@ function openDetail(id){
     const isImg = (doc.fileType && doc.fileType.startsWith('image/')) || fileUrl.startsWith('data:image/');
     const isPdf = isPdfDoc(doc);
     const isVideo = isVideoDoc(doc);
+    const isAudio = isAudioDoc(doc);
 
     if(isImg){
       fileBox.innerHTML = `
@@ -6467,6 +7319,12 @@ function openDetail(id){
           </div>
         </div>`;
       mountPlayableVideo(document.getElementById('detail-video-mount'), doc, false);
+    } else if(isAudio){
+      fileBox.innerHTML = `
+        <div style="width:100%; padding:14px; display:flex; flex-direction:column; gap:10px; align-items:center;">
+          <div style="font-weight:600; font-size:13.5px; color:var(--text);">🎵 ${escapeHtml(doc.fileName || docName)}</div>
+          <audio controls src="${fileUrl}" style="width:100%;"></audio>
+        </div>`;
     } else {
       fileBox.innerHTML = `
         <div style="width:100%; display:flex; align-items:center; gap:12px; padding:12px; background:var(--surface-3); border-radius:8px;">
@@ -6499,6 +7357,77 @@ function formatDate(iso){
   const d = new Date(iso+'T00:00:00');
   return d.toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'});
 }
+function isAudioDoc(doc){
+  if(!doc) return false;
+  const mime = (doc.fileType || (doc.fileBlob && doc.fileBlob.type) || '').toLowerCase();
+  const fname = ((doc.fileName || '') + ' ' + (doc.name || '')).toLowerCase();
+  return mime.startsWith('audio/') || /\.(mp3|wav|m4a|aac|flac|opus)(\b|$)/i.test(fname);
+}
+function isMarkdownDoc(doc){
+  if(!doc) return false;
+  const mime = (doc.fileType || '').toLowerCase();
+  const fname = ((doc.fileName || '') + ' ' + (doc.name || '')).toLowerCase();
+  return mime === 'text/markdown' || /\.(md|markdown)(\b|$)/i.test(fname);
+}
+function isJsonDoc(doc){
+  if(!doc) return false;
+  const mime = (doc.fileType || '').toLowerCase();
+  const fname = ((doc.fileName || '') + ' ' + (doc.name || '')).toLowerCase();
+  return mime === 'application/json' || /\.json(\b|$)/i.test(fname);
+}
+function isCsvDoc(doc){
+  if(!doc) return false;
+  const mime = (doc.fileType || '').toLowerCase();
+  const fname = ((doc.fileName || '') + ' ' + (doc.name || '')).toLowerCase();
+  return mime === 'text/csv' || /\.csv(\b|$)/i.test(fname);
+}
+async function readDocAsText(doc){
+  if(!doc) return '';
+  if(doc.fileBlob instanceof Blob) return await doc.fileBlob.text();
+  const url = getDocMediaUrl(doc);
+  if(!url) return '';
+  const commaIdx = url.indexOf(',');
+  if(commaIdx >= 0){
+    const meta = url.slice(0, commaIdx);
+    const payload = url.slice(commaIdx + 1);
+    if(/;base64/i.test(meta)){
+      try{ return decodeURIComponent(escape(atob(payload))); }catch(e){ try{ return atob(payload); }catch(e2){} }
+    }
+    try{ return decodeURIComponent(payload); }catch(e){}
+  }
+  try{ return await (await fetch(url)).text(); }catch(e){ return ''; }
+}
+function renderSafeMarkdown(md){
+  let html = escapeHtml(md || '');
+  html = html.replace(/```([\s\S]*?)```/g, (_, code) => `<pre><code>${code}</code></pre>`);
+  html = html.replace(/^### (.*)$/gm, '<h3>$1</h3>');
+  html = html.replace(/^## (.*)$/gm, '<h2>$1</h2>');
+  html = html.replace(/^# (.*)$/gm, '<h1>$1</h1>');
+  html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+  html = html.replace(/^\s*[-*] (.*)$/gm, '• $1');
+  return html.replace(/\n/g, '<br>');
+}
+function renderCsvTable(csv){
+  const lines = String(csv || '').split(/\r?\n/).filter(l => l.trim().length > 0).slice(0, 200);
+  if(lines.length === 0) return '<div style="padding:20px; color:var(--text-dim);">Empty CSV file.</div>';
+  const rows = lines.map(line => {
+    const cells = [];
+    let cur = '', inQ = false;
+    for(let i = 0; i < line.length; i++){
+      const ch = line[i];
+      if(ch === '"'){ inQ = !inQ; continue; }
+      if(ch === ',' && !inQ){ cells.push(cur.trim()); cur = ''; continue; }
+      cur += ch;
+    }
+    cells.push(cur.trim());
+    return cells;
+  });
+  const head = rows[0].map(c => `<th>${escapeHtml(c)}</th>`).join('');
+  const body = rows.slice(1).map(r => '<tr>' + r.map(c => `<td>${escapeHtml(c)}</td>`).join('') + '</tr>').join('');
+  return `<div class="cs-csv-table-wrap"><table class="cs-csv-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
 function openFullscreenPreview(id){
   const doc = getActiveDoc(id);
   if(!doc) {
@@ -6516,7 +7445,11 @@ function openFullscreenPreview(id){
   const isImg = fileUrl && ((doc.fileType && doc.fileType.startsWith('image/')) || fileUrl.startsWith('data:image/'));
   const isPdf = isPdfDoc(doc);
   const isVideo = isVideoDoc(doc);
-  const isText = fileUrl && ((doc.fileType && doc.fileType.startsWith('text/')) || fileUrl.startsWith('data:text/'));
+  const isAudio = isAudioDoc(doc);
+  const isMd = isMarkdownDoc(doc);
+  const isJson = isJsonDoc(doc);
+  const isCsv = isCsvDoc(doc);
+  const isText = fileUrl && ((doc.fileType && doc.fileType.startsWith('text/')) || fileUrl.startsWith('data:text/') || /\.(txt|log|env|ini|xml|yaml|yml|js|ts|css|html)$/i.test(doc.fileName || doc.name || ''));
 
   const bodyEl = document.getElementById('lightbox-body');
   const iconEl = document.getElementById('lightbox-icon');
@@ -6548,27 +7481,27 @@ function openFullscreenPreview(id){
       if(iconEl) iconEl.innerHTML = '🎬';
       bodyEl.innerHTML = '<div id="lightbox-video-mount" style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; color:var(--text-dim); font-size:14px;">Preparing video player...</div>';
       mountPlayableVideo(document.getElementById('lightbox-video-mount'), doc, true);
-    } else if(isText){
+    } else if(isAudio && fileUrl){
+      if(iconEl) iconEl.innerHTML = '🎵';
+      bodyEl.innerHTML = `<div class="cs-audio-card"><div style="font-size:44px;">🎵</div><div style="font-weight:700; font-size:16px; word-break:break-word;">${escapeHtml(doc.fileName || doc.name)}</div><div style="font-size:12.5px; color:var(--text-dim);">${formatDocSize(doc)}</div><audio controls autoplay src="${fileUrl}" style="width:100%;"></audio></div>`;
+    } else if(isMd || isJson || isCsv || isText){
       if(iconEl) iconEl.innerHTML = '📝';
-      if(doc.fileBlob instanceof Blob){
-        bodyEl.innerHTML = '<pre id="lightbox-text-mount" style="width:100%; height:100%; margin:0; padding:24px; background:var(--surface-2); color:var(--text); border-radius:8px; overflow:auto; font-family:monospace; font-size:14px; line-height:1.6; white-space:pre-wrap;">Loading text file...</pre>';
-        doc.fileBlob.text().then(txt => {
-          const el = document.getElementById('lightbox-text-mount');
-          if(el) el.textContent = txt;
-        }).catch(() => {
-          const el = document.getElementById('lightbox-text-mount');
-          if(el) el.textContent = 'Unable to read text file.';
-        });
-      } else {
-        let textContent = '';
-        try {
-          const base64Part = fileUrl.split(',')[1];
-          textContent = decodeURIComponent(escape(atob(base64Part)));
-        } catch(e){
-          try { textContent = atob(fileUrl.split(',')[1]); } catch(e2){ textContent = fileUrl; }
+      bodyEl.innerHTML = '<div id="lightbox-rich-text-mount" style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; color:var(--text-dim);">Loading preview...</div>';
+      readDocAsText(doc).then(txt => {
+        const mount = document.getElementById('lightbox-rich-text-mount');
+        if(!mount) return;
+        if(isMd){
+          mount.innerHTML = `<div class="cs-md-preview">${renderSafeMarkdown(txt)}</div>`;
+        } else if(isCsv){
+          mount.innerHTML = renderCsvTable(txt);
+        } else if(isJson){
+          let pretty = txt;
+          try{ pretty = JSON.stringify(JSON.parse(txt), null, 2); }catch(e){}
+          mount.innerHTML = `<pre style="width:100%; height:100%; margin:0; padding:24px; background:var(--surface-2); color:var(--text); border-radius:8px; overflow:auto; font-family:monospace; font-size:13.5px; line-height:1.55; white-space:pre-wrap; text-align:left;">${escapeHtml(pretty)}</pre>`;
+        } else {
+          mount.innerHTML = `<pre style="width:100%; height:100%; margin:0; padding:24px; background:var(--surface-2); color:var(--text); border-radius:8px; overflow:auto; font-family:monospace; font-size:14px; line-height:1.6; white-space:pre-wrap; text-align:left;">${escapeHtml(txt)}</pre>`;
         }
-        bodyEl.innerHTML = '<pre style="width:100%; height:100%; margin:0; padding:24px; background:var(--surface-2); color:var(--text); border-radius:8px; overflow:auto; font-family:monospace; font-size:14px; line-height:1.6; white-space:pre-wrap;">' + escapeHtml(textContent) + '</pre>';
-      }
+      });
     } else if(fileUrl){
       if(iconEl) iconEl.innerHTML = (typeof ICONS !== 'undefined' && ICONS.pdf) ? ICONS.pdf : '📁';
       bodyEl.innerHTML = '<div style="text-align:center; color:var(--text); padding:30px;"><div style="font-size:52px; margin-bottom:14px;">📁</div><p style="font-size:16px; margin-bottom:16px;">Attached File: <strong>' + escapeHtml(doc.fileName || doc.name) + '</strong></p><button class="btn btn-primary" onclick="downloadCurrentDoc()">⬇ Download File</button></div>';
@@ -6841,13 +7774,92 @@ function isCloudConfigured(cfg = getCloudConfig()){
   return true; // Always active for Safira
 }
 
-/* --- Cloudflare Worker REST Client Methods --- */
-async function pushToCloudflare(cfg, userKeyStr, encryptedData){
+/* --- Cloudflare Worker REST Client Methods & Optional R2 --- */
+let isCloudR2Available = false;
+
+async function probeCloudR2Status(){
+  try{
+    const cfg = getCloudConfig();
+    const baseUrl = ((cfg && (cfg.cfUrl || cfg.url)) || DEFAULT_CF_WORKER).replace(/\/+$/, '');
+    const res = await fetch(`${baseUrl}/health`);
+    if(res.ok){
+      const data = await res.json();
+      isCloudR2Available = !!data.r2_bound;
+      updateStorageWidget();
+    }
+  }catch(e){}
+}
+
+async function checkCloudflareAccountExists(cfg, userKeyStr){
+  const baseUrl = ((cfg && (cfg.cfUrl || cfg.url)) || DEFAULT_CF_WORKER).replace(/\/+$/, '');
+  const endpoint = `${baseUrl}/api/vault?user_id=${encodeURIComponent(userKeyStr)}&check_exists=1`;
+  const headers = {};
+  const token = (cfg && (cfg.cfToken || cfg.key)) || '';
+  if(token) headers['X-Sync-Secret'] = token;
+  try{
+    const res = await fetch(endpoint, { headers });
+    if(!res.ok) return false;
+    const data = await res.json();
+    return !!(data && data.found);
+  }catch(e){
+    return false;
+  }
+}
+
+async function syncR2LargeDoc(doc){
+  if(!isCloudR2Available || !currentUser || !(doc && doc.fileBlob instanceof Blob)) return false;
+  if(doc.r2Key) return true;
+  try{
+    const cfg = getCloudConfig();
+    const baseUrl = ((cfg && (cfg.cfUrl || cfg.url)) || DEFAULT_CF_WORKER).replace(/\/+$/, '');
+    const userK = currentUser._key || userKey(currentUser.name);
+    const authToken = await computeVaultAuthToken(userK, currentUser.passHash);
+    const headers = { 'Content-Type': 'application/octet-stream' };
+    const token = (cfg && (cfg.cfToken || cfg.key)) || '';
+    if(token) headers['X-Sync-Secret'] = token;
+    if(authToken) headers['X-Vault-Auth'] = authToken;
+    const buf = await doc.fileBlob.arrayBuffer();
+    const res = await fetch(`${baseUrl}/api/r2/file?user_id=${encodeURIComponent(userK)}&file_id=${encodeURIComponent(doc.id)}`, {
+      method: 'PUT',
+      headers,
+      body: buf
+    });
+    if(res.ok){
+      doc.r2Key = doc.id;
+      await dbPutDoc(doc);
+      return true;
+    }
+  }catch(e){
+    console.warn('R2 large-file upload note:', e);
+  }
+  return false;
+}
+
+function buildCloudSyncPayload(allDocsList, trashList){
+  const allDocs = allDocsList || [];
+  const cloudEligibleDocs = allDocs.filter(d => !(d.fileBlob instanceof Blob) && !d.localOnly);
+  const cloudTrash = (trashList || []).filter(d => !(d.fileBlob instanceof Blob) && !d.localOnly);
+  const MAX_RAW_SYNC_BYTES = 18 * 1024 * 1024;
+  let runningBytes = 0;
+  const packedDocs = [];
+  for(const d of cloudEligibleDocs){
+    const approx = (d.fileDataUrl ? d.fileDataUrl.length : 0) + (d.pdfThumbnail ? d.pdfThumbnail.length : 0) + 2048;
+    if(packedDocs.length > 0 && runningBytes + approx > MAX_RAW_SYNC_BYTES) continue;
+    runningBytes += approx;
+    packedDocs.push(d);
+  }
+  return { packedDocs, cloudTrash, cloudEligibleDocs };
+}
+
+async function pushToCloudflare(cfg, userKeyStr, encryptedData, explicitAuthToken, prevAuthToken){
   const baseUrl = (cfg.cfUrl || cfg.url).replace(/\/+$/, '');
   const endpoint = `${baseUrl}/api/vault`;
   const headers = { 'Content-Type': 'application/json' };
   const token = cfg.cfToken || cfg.key;
   if(token) headers['X-Sync-Secret'] = token;
+  const authTok = explicitAuthToken || (currentUser && currentUser.passHash ? await computeVaultAuthToken(userKeyStr, currentUser.passHash) : '');
+  if(authTok) headers['X-Vault-Auth'] = authTok;
+  if(prevAuthToken) headers['X-Vault-Auth-Prev'] = prevAuthToken;
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 90000);
@@ -6881,13 +7893,15 @@ async function pushToCloudflare(cfg, userKeyStr, encryptedData){
   }
 }
 
-async function pullFromCloudflare(cfg, userKeyStr){
+async function pullFromCloudflare(cfg, userKeyStr, explicitAuthToken){
   const fallbackUrl = 'https://safira.gbrielsales11.workers.dev';
   const baseUrl = ((cfg && (cfg.cfUrl || cfg.url)) || fallbackUrl).replace(/\/+$/, '');
   const endpoint = `${baseUrl}/api/vault?user_id=${encodeURIComponent(userKeyStr)}`;
   const headers = {};
   const token = (cfg && (cfg.cfToken || cfg.key)) || '';
   if(token) headers['X-Sync-Secret'] = token;
+  const authTok = explicitAuthToken || (currentUser && currentUser.passHash ? await computeVaultAuthToken(userKeyStr, currentUser.passHash) : '');
+  if(authTok) headers['X-Vault-Auth'] = authTok;
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 15000);
@@ -7382,8 +8396,7 @@ async function syncVaultToCloud(isSilent = false, opts = {}){
 
   const userK = currentUser._key || userKey(currentUser.name);
   const allDocs = state.docs || [];
-  const cloudEligibleDocs = allDocs.filter(d => !(d.fileBlob instanceof Blob) && !d.localOnly);
-  const cloudEligibleTrash = (state.trash || []).filter(d => !(d.fileBlob instanceof Blob) && !d.localOnly);
+  const { packedDocs, cloudTrash, cloudEligibleDocs } = buildCloudSyncPayload(allDocs, state.trash);
 
   if(cloudEligibleDocs.length === 0 && allDocs.length > 0 && !opts.allowEmpty){
     isCloudSyncInProgress = false;
@@ -7392,16 +8405,6 @@ async function syncVaultToCloud(isSilent = false, opts = {}){
     return true;
   }
 
-  // Pack cloud-eligible docs within ~18 MB raw JSON safety budget for Cloudflare KV (25 MB hard cap)
-  const MAX_RAW_SYNC_BYTES = 18 * 1024 * 1024;
-  let runningBytes = 0;
-  const packedDocs = [];
-  for(const d of cloudEligibleDocs){
-    const approx = (d.fileDataUrl ? d.fileDataUrl.length : 0) + (d.pdfThumbnail ? d.pdfThumbnail.length : 0) + 2048;
-    if(packedDocs.length > 0 && runningBytes + approx > MAX_RAW_SYNC_BYTES) continue;
-    runningBytes += approx;
-    packedDocs.push(d);
-  }
   const localSkippedCount = allDocs.length - packedDocs.length;
 
   const payload = {
@@ -7409,7 +8412,7 @@ async function syncVaultToCloud(isSilent = false, opts = {}){
     version: 2,
     user: currentUser,
     docs: packedDocs,
-    trash: cloudEligibleTrash,
+    trash: cloudTrash,
     exportedAt: new Date().toISOString()
   };
 
@@ -7709,9 +8712,11 @@ async function executeCloudRecovery(){
 
   try{
     const userK = userKey(userName);
+    const hash = await sha256(pass);
+    const authToken = await computeVaultAuthToken(userK, hash);
     let encrypted = null;
     if(prov === 'cloudflare'){
-      encrypted = await pullFromCloudflare(cfg, userK);
+      encrypted = await pullFromCloudflare(cfg, userK, authToken);
     } else {
       encrypted = await pullFromSupabase(cfg, userK);
     }
@@ -7720,7 +8725,6 @@ async function executeCloudRecovery(){
       throw new Error(`No saved vault found in ${prov === 'cloudflare' ? 'Cloudflare' : 'Supabase'} for this user.`);
     }
 
-    const hash = await sha256(pass);
     const decrypted = await decryptVaultPayload(encrypted, hash);
 
     const restoredUser = decrypted.user || {
@@ -7739,7 +8743,7 @@ async function executeCloudRecovery(){
     if(Array.isArray(decrypted.docs)){
       for(const doc of decrypted.docs){
         doc.userKey = userK;
-        await dbPutDoc(doc);
+        await dbPutDoc(doc, hash);
       }
     }
 
@@ -7784,7 +8788,8 @@ async function checkAndAutoSyncOnOpen(){
       const localDocs = await dbGetAllDocs(userK) || [];
       const cloudDocs = Array.isArray(decrypted.docs) ? decrypted.docs : [];
       const cloudDocIds = new Set(cloudDocs.map(function(d){ return d.id; }));
-      const hasMismatch = localDocs.length !== cloudDocs.length || localDocs.some(function(d){ return !cloudDocIds.has(d.id); });
+      const cloudEligibleLocal = localDocs.filter(function(d){ return !(d.fileBlob instanceof Blob) && !d.localOnly; });
+      const hasMismatch = cloudEligibleLocal.length !== cloudDocs.length || cloudEligibleLocal.some(function(d){ return !cloudDocIds.has(d.id); });
 
       if(cloudDocs.length === 0 && localDocs.length > 0){
         state.docs = localDocs.sort((a,b) => (b.addedAt||'').localeCompare(a.addedAt||''));
@@ -7832,7 +8837,7 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-// Setup Main Dropzone
+// Setup Main Dropzone (Single + Batch Multi-File Support)
 window.addEventListener('DOMContentLoaded', () => {
   const dropzone = document.getElementById('cs-main-dropzone');
   if(dropzone){
@@ -7842,11 +8847,19 @@ window.addEventListener('DOMContentLoaded', () => {
     ['dragleave', 'drop'].forEach(n => {
       dropzone.addEventListener(n, (e) => { e.preventDefault(); dropzone.classList.remove('dragover'); });
     });
-    dropzone.addEventListener('drop', (e) => {
+    dropzone.addEventListener('drop', async (e) => {
       e.preventDefault();
       if(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0){
-        openAddModal();
-        handleDroppedFile(e.dataTransfer.files[0]);
+        if(e.dataTransfer.files.length > 1){
+          await batchImportFiles(e.dataTransfer.files);
+        } else {
+          const singleFile = e.dataTransfer.files[0];
+          const fp = await computeFileFingerprint(singleFile);
+          const dup = findDuplicateDoc(singleFile, fp);
+          if(dup && !confirm(`"${singleFile.name}" matches existing "${dup.name}". Upload anyway?`)) return;
+          openAddModal();
+          loadFileIntoForm(singleFile, true, fp);
+        }
       }
     });
   }
@@ -7855,6 +8868,165 @@ window.addEventListener('DOMContentLoaded', () => {
 function handleDroppedFile(file){
   if(!file) return;
   loadFileIntoForm(file, true);
+}
+
+/* ================= AUTO-LOCK TIMER & BIOMETRIC PASSKEY UNLOCK ================= */
+const LS_AUTOLOCK_MIN = 'safira_autolock_min_v1';
+const LS_PASSKEY_CREDS = 'safira_passkey_v1';
+let autoLockTimerId = null;
+let autoLockListenersBound = false;
+
+function getAutoLockMinutes(){
+  const raw = Number(localStorage.getItem(LS_AUTOLOCK_MIN) || '0');
+  return [0, 5, 15, 30].includes(raw) ? raw : 0;
+}
+
+function saveAutoLockSetting(mins){
+  const val = Number(mins || 0);
+  localStorage.setItem(LS_AUTOLOCK_MIN, String(val));
+  setupAutoLockTimer();
+  showToast(val > 0 ? `Auto-lock set to ${val} minute(s)` : 'Auto-lock disabled');
+}
+
+function resetAutoLockCountdown(){
+  if(autoLockTimerId){ clearTimeout(autoLockTimerId); autoLockTimerId = null; }
+  const mins = getAutoLockMinutes();
+  if(!currentUser || mins <= 0) return;
+  autoLockTimerId = setTimeout(() => {
+    if(currentUser){
+      lockVault();
+      showToast('Vault locked after ' + mins + ' minute(s) of inactivity');
+    }
+  }, mins * 60 * 1000);
+}
+
+function setupAutoLockTimer(){
+  if(!autoLockListenersBound){
+    autoLockListenersBound = true;
+    ['mousemove', 'keydown', 'touchstart', 'click'].forEach(ev => {
+      window.addEventListener(ev, resetAutoLockCountdown, { passive: true });
+    });
+  }
+  resetAutoLockCountdown();
+}
+
+function stopAutoLockTimer(){
+  if(autoLockTimerId){ clearTimeout(autoLockTimerId); autoLockTimerId = null; }
+}
+
+function getStoredPasskeyMap(){
+  try{ return JSON.parse(localStorage.getItem(LS_PASSKEY_CREDS) || '{}'); }catch(e){ return {}; }
+}
+
+function refreshPasskeyLoginButton(){
+  const btn = document.getElementById('btn-passkey-login');
+  if(!btn) return;
+  const creds = getStoredPasskeyMap();
+  const hasAny = window.PublicKeyCredential && Object.keys(creds).length > 0;
+  btn.style.display = hasAny ? 'inline-flex' : 'none';
+}
+
+function refreshPasskeySettingsButton(){
+  const btn = document.getElementById('btn-passkey-toggle');
+  if(!btn || !currentUser) return;
+  if(!window.PublicKeyCredential){
+    btn.textContent = 'Unsupported';
+    btn.disabled = true;
+    return;
+  }
+  const key = currentUser._key || userKey(currentUser.name);
+  const creds = getStoredPasskeyMap();
+  btn.disabled = false;
+  btn.textContent = creds[key] ? 'Remove Passkey' : 'Enable Passkey';
+}
+
+async function togglePasskeyEnrollment(){
+  if(!currentUser || !window.PublicKeyCredential){
+    showToast('Passkeys require HTTPS and a supported browser', true);
+    return;
+  }
+  const key = currentUser._key || userKey(currentUser.name);
+  const creds = getStoredPasskeyMap();
+  if(creds[key]){
+    delete creds[key];
+    localStorage.setItem(LS_PASSKEY_CREDS, JSON.stringify(creds));
+    refreshPasskeySettingsButton();
+    refreshPasskeyLoginButton();
+    showToast('Passkey removed from this device');
+    return;
+  }
+  try{
+    const challenge = crypto.getRandomValues(new Uint8Array(32));
+    const userIdBytes = new TextEncoder().encode(key).slice(0, 32);
+    const cred = await navigator.credentials.create({
+      publicKey: {
+        challenge,
+        rp: { name: 'Safira Vault', id: window.location.hostname || 'localhost' },
+        user: { id: userIdBytes, name: currentUser.name, displayName: currentUser.name },
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+        authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' },
+        timeout: 60000
+      }
+    });
+    if(!cred) throw new Error('Passkey creation cancelled');
+    creds[key] = {
+      credId: await bufferToBase64(cred.rawId),
+      userKey: key,
+      name: currentUser.name,
+      createdAt: new Date().toISOString()
+    };
+    localStorage.setItem(LS_PASSKEY_CREDS, JSON.stringify(creds));
+    refreshPasskeySettingsButton();
+    refreshPasskeyLoginButton();
+    showToast('Biometric / Passkey unlock enabled on this device!');
+  }catch(err){
+    showToast('Could not set up Passkey: ' + (err.message || 'Cancelled'), true);
+  }
+}
+
+async function unlockWithPasskey(){
+  if(!window.PublicKeyCredential){
+    showToast('Passkeys are not supported in this browser', true);
+    return;
+  }
+  const creds = getStoredPasskeyMap();
+  const typedName = (document.getElementById('login-name')?.value || '').trim();
+  const targetEntry = (typedName && creds[userKey(typedName)])
+    ? creds[userKey(typedName)]
+    : creds[Object.keys(creds)[0]];
+  if(!targetEntry){
+    showToast('No enrolled Passkey found — log in with password first', true);
+    return;
+  }
+  const users = getUsers();
+  const userObj = users[targetEntry.userKey];
+  if(!userObj){
+    showToast('Local vault account missing — log in with password to restore from Cloud', true);
+    return;
+  }
+  try{
+    const rawIdBuf = await base64ToBuffer(targetEntry.credId);
+    const assertion = await navigator.credentials.get({
+      publicKey: {
+        challenge: crypto.getRandomValues(new Uint8Array(32)),
+        allowCredentials: [{ type: 'public-key', id: rawIdBuf }],
+        userVerification: 'required',
+        timeout: 60000
+      }
+    });
+    if(!assertion) throw new Error('Verification cancelled');
+    currentUser = userObj;
+    currentUser._key = targetEntry.userKey;
+    sessionStorage.setItem(LS_SESSION, targetEntry.userKey);
+    if(document.getElementById('remember-me')?.checked){
+      localStorage.setItem(LS_REMEMBER, targetEntry.userKey);
+    }
+    await enterApp();
+    showToast('Unlocked via Passkey — welcome back, ' + userObj.name + '!');
+  }catch(err){
+    const errEl = document.getElementById('login-error');
+    if(errEl) errEl.textContent = 'Passkey verification failed or cancelled.';
+  }
 }
 
 function filterByStarred(){
@@ -7873,13 +9045,13 @@ function filterByTrash(){
 <script>
   if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js?v=5').then((reg) => {
+      navigator.serviceWorker.register('./sw.js?v=7').then((reg) => {
         reg.update().catch(() => {});
       }).catch(() => {});
     });
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!sessionStorage.getItem('safira_sw_v5_reloaded')) {
-        sessionStorage.setItem('safira_sw_v5_reloaded', '1');
+      if (!sessionStorage.getItem('safira_sw_v7_reloaded')) {
+        sessionStorage.setItem('safira_sw_v7_reloaded', '1');
         window.location.reload();
       }
     });
@@ -7950,6 +9122,10 @@ function handleDocContextMenu(e, docId){
       <button class="cs-context-item" onclick="hideContextMenu(); downloadDoc('${doc.id}')">
         <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M8 2V11M8 11L4.5 7.5M8 11L11.5 7.5M2 14H14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
         Download
+      </button>
+      <button class="cs-context-item" onclick="hideContextMenu(); if(typeof openQrSendModal==='function') openQrSendModal('${doc.id}')">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><rect x="2" y="2" width="4.5" height="4.5" rx="0.8" stroke="currentColor" stroke-width="1.3"/><rect x="9.5" y="2" width="4.5" height="4.5" rx="0.8" stroke="currentColor" stroke-width="1.3"/><rect x="2" y="9.5" width="4.5" height="4.5" rx="0.8" stroke="currentColor" stroke-width="1.3"/><path d="M9.5 9.5H11.5V11.5H9.5V9.5ZM12 12H14V14H12V12Z" fill="currentColor"/></svg>
+        Send via QR
       </button>
       <button class="cs-context-item" onclick="hideContextMenu(); editDoc('${doc.id}')">
         <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M11 2L14 5L4.5 14.5H1.5V11.5L11 2Z" stroke="currentColor" stroke-width="1.4"/></svg>
@@ -8584,6 +9760,6 @@ async function getVideoThumbnailUrl(doc){
 
 </script>
 <div id="cs-context-menu" class="cs-context-menu" style="display:none;" role="menu"></div>
-<script src="./qr-share.js?v=4"></script>
+<script src="./qr-share.js?v=5"></script>
 </body>
 </html>
