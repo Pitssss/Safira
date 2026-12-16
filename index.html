@@ -9045,13 +9045,13 @@ function filterByTrash(){
 <script>
   if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js?v=7').then((reg) => {
+      navigator.serviceWorker.register('./sw.js?v=8').then((reg) => {
         reg.update().catch(() => {});
       }).catch(() => {});
     });
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!sessionStorage.getItem('safira_sw_v7_reloaded')) {
-        sessionStorage.setItem('safira_sw_v7_reloaded', '1');
+      if (!sessionStorage.getItem('safira_sw_v8_reloaded')) {
+        sessionStorage.setItem('safira_sw_v8_reloaded', '1');
         window.location.reload();
       }
     });

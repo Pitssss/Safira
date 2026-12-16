@@ -1,11 +1,30 @@
 // Safira Service Worker — Network-First for App Shell, Auto-Upgrades Stale Tabs
-const CACHE_NAME = 'safira-vault-v7';
+const CACHE_NAME = 'safira-vault-v8';
 const STATIC_ASSETS = [
   './manifest.json',
   './icon-192.png?v=2',
   './icon-512.png?v=2',
   './favicon.ico?v=2'
 ];
+
+function safeCachePut(request, response) {
+  if (!response || response.status !== 200 || response.type !== 'basic') {
+    return;
+  }
+  const vary = (response.headers && response.headers.get('Vary')) || '';
+  if (vary.includes('*')) {
+    return;
+  }
+  let clone;
+  try {
+    clone = response.clone();
+  } catch {
+    return;
+  }
+  caches.open(CACHE_NAME)
+    .then((cache) => cache.put(request, clone))
+    .catch(() => {});
+}
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -39,6 +58,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   const reqUrl = new URL(event.request.url);
+  if (reqUrl.origin !== self.location.origin) {
+    return;
+  }
   if (reqUrl.pathname.startsWith('/api/') || reqUrl.pathname === '/health') {
     return;
   }
@@ -54,10 +76,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(event.request, { cache: 'no-cache' })
         .then((response) => {
-          if (response && response.status === 200) {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-          }
+          safeCachePut(event.request, response);
           return response;
         })
         .catch(() =>
@@ -71,10 +90,7 @@ self.addEventListener('fetch', (event) => {
     caches.match(event.request).then((cached) => {
       const networkFetch = fetch(event.request)
         .then((response) => {
-          if (response && response.status === 200 && response.type === 'basic') {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-          }
+          safeCachePut(event.request, response);
           return response;
         })
         .catch(() => cached);
