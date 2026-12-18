@@ -403,6 +403,13 @@ export function initQrShareModule(): void {
       }
 
       if (msg.type === 'relay-mode') {
+        for (const [fid, entry] of Array.from(incomingFiles.entries())) {
+          if (!entry.blob) {
+            if (entry.row && entry.row.parentNode) entry.row.remove();
+            incomingFiles.delete(fid);
+          }
+        }
+        updateIncomingHeader();
         setRelayBadge(true);
         setServerPill('Server Connected', 'ok');
         setStatus('Connected (Relay mode)', 'ok');
@@ -598,7 +605,7 @@ export function initQrShareModule(): void {
       pc = new RTCPeerConnection({ iceServers });
       outgoingDc = pc.createDataChannel('safira-files', { ordered: true });
       outgoingDc.binaryType = 'arraybuffer';
-      outgoingDc.bufferedAmountLowThreshold = 1024 * 1024;
+      outgoingDc.bufferedAmountLowThreshold = 128 * 1024;
 
       outgoingDc.onopen = async () => {
         if (outgoingFallbackTimer) {
@@ -641,6 +648,69 @@ export function initQrShareModule(): void {
     if (pctEl) pctEl.textContent = `${pct}%`;
   }
 
+  function waitOutgoingBuffer(targetLimit: number, stallTimeoutMs = 10000) {
+    return new Promise<void>((resolve, reject) => {
+      if (!outgoingDc || outgoingDc.readyState !== 'open') {
+        reject(new Error('P2P_STALLED'));
+        return;
+      }
+      if (outgoingDc.bufferedAmount <= targetLimit) {
+        resolve();
+        return;
+      }
+      let settled = false;
+      let lastBuffered = outgoingDc.bufferedAmount;
+      let lastProgressAt = Date.now();
+      let pollId: ReturnType<typeof setInterval> | null = null;
+
+      const cleanup = () => {
+        if (pollId) {
+          clearInterval(pollId);
+          pollId = null;
+        }
+        if (outgoingDc) {
+          outgoingDc.removeEventListener('bufferedamountlow', onCheck);
+          outgoingDc.removeEventListener('close', onFail);
+          outgoingDc.removeEventListener('error', onFail);
+        }
+      };
+      const finishResolve = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve();
+      };
+      const finishReject = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(new Error('P2P_STALLED'));
+      };
+      const onCheck = () => {
+        if (!outgoingDc || outgoingDc.readyState !== 'open') {
+          finishReject();
+          return;
+        }
+        if (outgoingDc.bufferedAmount <= targetLimit) {
+          finishResolve();
+          return;
+        }
+        if (outgoingDc.bufferedAmount < lastBuffered) {
+          lastBuffered = outgoingDc.bufferedAmount;
+          lastProgressAt = Date.now();
+        } else if (Date.now() - lastProgressAt >= stallTimeoutMs) {
+          finishReject();
+        }
+      };
+      const onFail = () => finishReject();
+
+      outgoingDc.addEventListener('bufferedamountlow', onCheck);
+      outgoingDc.addEventListener('close', onFail);
+      outgoingDc.addEventListener('error', onFail);
+      pollId = setInterval(onCheck, 100);
+    });
+  }
+
   async function streamOutgoingBlobP2P() {
     if (!outgoingDc || outgoingDc.readyState !== 'open' || !outgoingBlob) return;
     isTransferring = true;
@@ -649,9 +719,9 @@ export function initQrShareModule(): void {
     const mimeType = outgoingDoc.fileType || outgoingBlob.type || 'application/octet-stream';
     const total = outgoingBlob.size;
     const fileId = 'f_' + Math.random().toString(36).slice(2, 10);
-    const CHUNK = 64 * 1024;
-    const READ_BLOCK = 2 * 1024 * 1024;
-    const MAX_BUF = 4 * 1024 * 1024;
+    const CHUNK = 16 * 1024;
+    const READ_BLOCK = 512 * 1024;
+    const MAX_BUF = 512 * 1024;
     const startMs = Date.now();
 
     try {
@@ -661,27 +731,32 @@ export function initQrShareModule(): void {
         const blockBuf = await outgoingBlob.slice(offset, Math.min(total, offset + READ_BLOCK)).arrayBuffer();
         let inner = 0;
         while (inner < blockBuf.byteLength) {
-          if (outgoingDc.bufferedAmount > MAX_BUF) {
-            await new Promise<void>((resolve) => {
-              const onLow = () => {
-                outgoingDc.removeEventListener('bufferedamountlow', onLow);
-                resolve();
-              };
-              outgoingDc.addEventListener('bufferedamountlow', onLow);
-            });
+          if (outgoingDc && outgoingDc.bufferedAmount > MAX_BUF) {
+            await waitOutgoingBuffer(128 * 1024, 10000);
+          }
+          if (!outgoingDc || outgoingDc.readyState !== 'open') {
+            throw new Error('P2P_STALLED');
           }
           const len = Math.min(CHUNK, blockBuf.byteLength - inner);
           outgoingDc.send(new Uint8Array(blockBuf, inner, len));
           inner += len;
           offset += len;
-          updateOutgoingProgress(offset, total, startMs);
+          const actualSent = Math.max(0, offset - (outgoingDc ? outgoingDc.bufferedAmount : 0));
+          updateOutgoingProgress(actualSent, total, startMs);
         }
       }
       outgoingDc.send(JSON.stringify({ type: 'file-end', fileId }));
+      await waitOutgoingBuffer(0, 10000);
+      updateOutgoingProgress(total, total, startMs);
       const stateEl = document.getElementById('qr-outgoing-state');
       if (stateEl) stateEl.innerHTML = '<span class="qr-completed-pill">✓ Sent to Phone</span>';
       setStatus('Done — File sent to phone!', 'ok');
     } catch (err) {
+      if (!outgoingRelayMode && outgoingBlob && outgoingBlob.size <= 100 * 1024 * 1024) {
+        setStatus('P2P stalled — switching to Relay mode...', '');
+        await sendOutgoingViaRelay(getDefaultServerUrl());
+        return;
+      }
       setStatus('Send error: ' + (err.message || 'failed'), 'bad');
     } finally {
       isTransferring = false;

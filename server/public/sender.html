@@ -744,10 +744,10 @@
   </div>
 
   <script>
-    const CHUNK_SIZE = 64 * 1024; // 64KB SCTP-safe chunk
-    const READ_BLOCK_SIZE = 2 * 1024 * 1024;
-    const MAX_BUFFER = 4 * 1024 * 1024;
-    const BUFFER_LOW_THRESHOLD = 1024 * 1024;
+    const CHUNK_SIZE = 16 * 1024; // 16KB RFC 8831 cross-browser & cellular SCTP-safe chunk
+    const READ_BLOCK_SIZE = 512 * 1024;
+    const MAX_BUFFER = 512 * 1024;
+    const BUFFER_LOW_THRESHOLD = 128 * 1024;
     const WEBRTC_TIMEOUT_MS = 8000;
 
     const DEFAULT_SIGNALING_SERVER = 'https://safira-1.onrender.com';
@@ -1501,15 +1501,75 @@
       }
     }
 
-    function waitForBufferLow() {
-      return new Promise((resolve) => {
-        if (!dc || dc.bufferedAmount <= MAX_BUFFER) return resolve();
-        const onLow = () => {
-          dc.removeEventListener('bufferedamountlow', onLow);
+    function waitForBuffer(targetLimit, stallTimeoutMs = 10000) {
+      return new Promise((resolve, reject) => {
+        if (!dc || dc.readyState !== 'open') {
+          reject(new Error('P2P_STALLED'));
+          return;
+        }
+        if (dc.bufferedAmount <= targetLimit) {
+          resolve();
+          return;
+        }
+        let settled = false;
+        let lastBuffered = dc.bufferedAmount;
+        let lastProgressAt = Date.now();
+        let pollId = null;
+
+        const cleanup = () => {
+          if (pollId) {
+            clearInterval(pollId);
+            pollId = null;
+          }
+          if (dc) {
+            dc.removeEventListener('bufferedamountlow', onCheck);
+            dc.removeEventListener('close', onFail);
+            dc.removeEventListener('error', onFail);
+          }
+        };
+        const finishResolve = () => {
+          if (settled) return;
+          settled = true;
+          cleanup();
           resolve();
         };
-        dc.addEventListener('bufferedamountlow', onLow);
+        const finishReject = () => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          reject(new Error('P2P_STALLED'));
+        };
+        const onCheck = () => {
+          if (!dc || dc.readyState !== 'open') {
+            finishReject();
+            return;
+          }
+          if (dc.bufferedAmount <= targetLimit) {
+            finishResolve();
+            return;
+          }
+          if (dc.bufferedAmount < lastBuffered) {
+            lastBuffered = dc.bufferedAmount;
+            lastProgressAt = Date.now();
+          } else if (Date.now() - lastProgressAt >= stallTimeoutMs) {
+            finishReject();
+          }
+        };
+        const onFail = () => finishReject();
+
+        dc.addEventListener('bufferedamountlow', onCheck);
+        dc.addEventListener('close', onFail);
+        dc.addEventListener('error', onFail);
+        pollId = setInterval(onCheck, 100);
       });
+    }
+
+    function waitForBufferLow() {
+      return waitForBuffer(BUFFER_LOW_THRESHOLD, 10000);
+    }
+
+    function waitForBufferDrain() {
+      return waitForBuffer(0, 10000);
     }
 
     function uploadFileViaRelay(file, onProgress) {
@@ -1568,12 +1628,15 @@
       }
 
       try {
-        for (const item of selectedFiles) {
-          const file = item.file;
+        for (let idx = 0; idx < selectedFiles.length; idx++) {
+          const file = selectedFiles[idx].file;
           if (relayMode) {
             await uploadFileViaRelay(file, (loaded) => updateProgress(completedBytes + loaded));
             completedBytes += file.size;
-          } else {
+            continue;
+          }
+
+          try {
             const fileId = 'f_' + Math.random().toString(36).slice(2, 10);
             dc.send(JSON.stringify({
               type: 'file-meta',
@@ -1589,18 +1652,33 @@
               const blockBuf = await file.slice(offset, blockEnd).arrayBuffer();
               let innerOffset = 0;
               while (innerOffset < blockBuf.byteLength) {
-                if (dc.bufferedAmount > MAX_BUFFER) {
+                if (dc && dc.bufferedAmount > MAX_BUFFER) {
                   await waitForBufferLow();
+                }
+                if (!dc || dc.readyState !== 'open') {
+                  throw new Error('P2P_STALLED');
                 }
                 const chunkLen = Math.min(CHUNK_SIZE, blockBuf.byteLength - innerOffset);
                 dc.send(new Uint8Array(blockBuf, innerOffset, chunkLen));
                 innerOffset += chunkLen;
                 offset += chunkLen;
-                updateProgress(completedBytes + offset);
+                const sentActual = Math.max(0, offset - (dc ? dc.bufferedAmount : 0));
+                updateProgress(completedBytes + sentActual);
               }
             }
-            completedBytes += file.size;
             dc.send(JSON.stringify({ type: 'file-end', fileId }));
+            await waitForBufferDrain();
+            completedBytes += file.size;
+            updateProgress(completedBytes);
+          } catch (p2pErr) {
+            if (!relayMode && file.size <= maxRelaySize) {
+              setStatus('P2P stalled — switching to Relay mode...', '');
+              activateRelayMode('P2P stalled during transfer');
+              await uploadFileViaRelay(file, (loaded) => updateProgress(completedBytes + loaded));
+              completedBytes += file.size;
+            } else {
+              throw p2pErr;
+            }
           }
         }
 
