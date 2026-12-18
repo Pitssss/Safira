@@ -198,6 +198,8 @@ app.get('/api/qr', httpRateLimit(60, 60_000), async (req, res) => {
 });
 
 const VAULT_ROOT = path.resolve(__dirname, '..', '..');
+const DIST_ROOT = path.join(VAULT_ROOT, 'dist');
+const PUBLIC_ROOT = path.join(VAULT_ROOT, 'public');
 const ALLOWED_VAULT_ASSETS = new Set([
   'index.html',
   'qr-share.js',
@@ -214,8 +216,16 @@ const ALLOWED_VAULT_ASSETS = new Set([
   'bg_snowy_mountain.jpg',
 ]);
 
+// Serve built Vite bundle assets if present
+app.use('/assets', express.static(path.join(DIST_ROOT, 'assets'), { maxAge: '7d' }));
+
 // Serve main Safira Vault App at root / and allowlisted frontend assets
 app.get('/', httpRateLimit(120, 60_000), (_req, res) => {
+  const builtIndex = path.join(DIST_ROOT, 'index.html');
+  if (fs.existsSync(builtIndex)) {
+    res.sendFile(builtIndex);
+    return;
+  }
   const indexPath = path.join(VAULT_ROOT, 'index.html');
   if (fs.existsSync(indexPath)) {
     res.sendFile(indexPath);
@@ -230,10 +240,16 @@ app.get('/:assetName', (req, res, next) => {
     next();
     return;
   }
-  const assetPath = path.join(VAULT_ROOT, assetName);
-  if (fs.existsSync(assetPath)) {
-    res.sendFile(assetPath);
-    return;
+  const candidates = [
+    path.join(DIST_ROOT, assetName),
+    path.join(PUBLIC_ROOT, assetName),
+    path.join(VAULT_ROOT, assetName),
+  ];
+  for (const assetPath of candidates) {
+    if (fs.existsSync(assetPath)) {
+      res.sendFile(assetPath);
+      return;
+    }
   }
   next();
 });

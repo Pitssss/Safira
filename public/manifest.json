@@ -1,7 +1,7 @@
 {
   "name": "Safira",
   "short_name": "Safira",
-  "description": "Safira \u2014 Secure Document Vault",
+  "description": "Safira — Secure Document Vault",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -1,5 +1,14 @@
-/* Safira QR Share Receiver Module — Phase 1, 2 & 3 */
-(function () {
+/* Safira QR Share Receiver & Sender Module */
+import { syncVaultToCloud } from './cloud';
+import { INLINE_DATAURL_MAX_BYTES } from './icons';
+import { getActiveUserKey, runtime, setBodyModalLock, showToast, state as vaultState, userKey } from './state';
+import { dbPutDoc, getDocMediaUrl, saveDocs } from './storage';
+import { getActiveDoc, render } from './vault-ui';
+
+export function initQrShareModule(): void {
+  // Exported handlers are attached in main.ts and returned below
+}
+
   const LS_QR_SERVER = 'safira_qr_server_url_v1';
 
   let sessionId = null;
@@ -64,7 +73,7 @@
 
   function startBackgroundKeepAlive() {
     try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
       if (!AudioCtx || keepAliveCtx) return;
       keepAliveCtx = new AudioCtx();
       const osc = keepAliveCtx.createOscillator();
@@ -217,13 +226,13 @@
       </div>
     `;
     document.body.insertAdjacentHTML('beforeend', html);
-    const serverInput = document.getElementById('qr-server-url');
+    const serverInput = document.getElementById('qr-server-url') as HTMLInputElement | null;
     if (serverInput) {
       serverInput.value = getDefaultServerUrl();
       serverInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
           e.preventDefault();
-          window.applyQrServerUrl();
+          applyQrServerUrl();
         }
       });
     }
@@ -477,7 +486,7 @@
   async function resolveDocBlobForSend(doc) {
     if (!doc) return null;
     if (doc.fileBlob instanceof Blob) return doc.fileBlob;
-    const url = typeof getDocMediaUrl === 'function' ? getDocMediaUrl(doc) : (doc.fileDataUrl || doc.dataUrl);
+    const url = getDocMediaUrl(doc);
     if (!url) return null;
     const res = await fetch(url);
     return await res.blob();
@@ -597,7 +606,7 @@
         let inner = 0;
         while (inner < blockBuf.byteLength) {
           if (outgoingDc.bufferedAmount > MAX_BUF) {
-            await new Promise((resolve) => {
+            await new Promise<void>((resolve) => {
               const onLow = () => {
                 outgoingDc.removeEventListener('bufferedamountlow', onLow);
                 resolve();
@@ -645,7 +654,7 @@
     await acquireWakeLock();
 
     try {
-      await new Promise((resolve, reject) => {
+      await new Promise<void>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         xhr.open('POST', `${baseUrl}/api/relay/${encodeURIComponent(sessionId)}/upload?target=sender`);
         xhr.setRequestHeader('Content-Type', 'application/octet-stream');
@@ -917,8 +926,8 @@
 
   async function addQrEntryToVault(entry, btn) {
     if (!entry || !entry.blob) return;
-    if (typeof currentUser === 'undefined' || !currentUser || typeof state === 'undefined') {
-      if (typeof showToast === 'function') showToast('Log in to your Safira account to add files to your vault', true);
+    if (!runtime.currentUser) {
+      showToast('Log in to your Safira account to add files to your vault', true);
       return;
     }
 
@@ -928,7 +937,7 @@
     try {
       const resolvedMime = inferMimeFromName(entry.meta.name, entry.meta.mimeType || entry.blob.type);
       const typedBlob = entry.blob.type === resolvedMime ? entry.blob : new Blob([entry.blob], { type: resolvedMime });
-      const inlineMax = typeof INLINE_DATAURL_MAX_BYTES !== 'undefined' ? INLINE_DATAURL_MAX_BYTES : 12 * 1024 * 1024;
+      const inlineMax = INLINE_DATAURL_MAX_BYTES;
       const isLarge = typedBlob.size > inlineMax;
 
       let dataUrl = null;
@@ -941,10 +950,8 @@
         });
       }
 
-      const userK = currentUser._key || (typeof userKey === 'function' ? userKey(currentUser.name) : currentUser.name);
-      const cat = (state.category && !['__all__', '__starred__', '__trash__'].includes(state.category))
-        ? state.category
-        : 'other';
+      const userK = getActiveUserKey() || userKey(runtime.currentUser!.name);
+      const cat = (vaultState.category && !['__all__', '__starred__', '__trash__'].includes(vaultState.category)) ? vaultState.category : 'other';
 
       const newDoc = {
         id: 'd' + Date.now() + Math.random().toString(36).slice(2, 7),
@@ -964,29 +971,24 @@
         starred: false,
       };
 
-      state.docs.unshift(newDoc);
-      if (typeof vaultHasPendingLocalChanges !== 'undefined') vaultHasPendingLocalChanges = true;
-      if (typeof dbPutDoc === 'function') {
-        await dbPutDoc(newDoc);
-      } else if (typeof saveDocs === 'function') {
-        await saveDocs();
-      }
-      if (typeof render === 'function') render();
+      vaultState.docs.unshift(newDoc);
+      runtime.vaultHasPendingLocalChanges = true;
+      await dbPutDoc(newDoc);
+      await saveDocs();
+      render();
 
-      if (typeof syncVaultToCloud === 'function' && !isLarge) {
-        syncVaultToCloud(true);
-      }
+      if (!isLarge) void syncVaultToCloud(true);
 
       btn.textContent = '✓ Added';
-      if (typeof showToast === 'function') showToast(`Added "${entry.meta.name}" to your Safira files!`);
+      showToast(`Added "${entry.meta.name}" to your Safira files!`);
     } catch (err) {
       btn.disabled = false;
       btn.textContent = '+ Add to Vault';
-      if (typeof showToast === 'function') showToast('Could not add file: ' + (err.message || 'Error'), true);
+      showToast('Could not add file: ' + (err.message || 'Error'), true);
     }
   }
 
-  window.saveAllQrFiles = async function () {
+  export const saveAllQrFiles = async function () {
     const ready = Array.from(incomingFiles.values()).filter((e) => e.blob);
     if (ready.length === 0) return;
 
@@ -1029,7 +1031,7 @@
     updateIncomingHeader();
   }
 
-  window.openQrShareModal = function () {
+  export const openQrShareModal = function () {
     qrMode = 'receive';
     outgoingDoc = null;
     outgoingBlob = null;
@@ -1037,19 +1039,19 @@
     ensureModalMounted();
     configureModalModeUI();
     document.getElementById('qr-share-overlay').classList.add('show');
-    if (typeof setBodyModalLock === 'function') setBodyModalLock(true);
+    setBodyModalLock(true);
     startSession();
   };
 
-  window.openQrSendModal = async function (docId) {
-    const doc = typeof getActiveDoc === 'function' ? getActiveDoc(docId) : null;
+  export const openQrSendModal = async function (docId) {
+    const doc = getActiveDoc(docId);
     if (!doc) {
-      if (typeof showToast === 'function') showToast('Select a document to share via QR', true);
+      showToast('Select a document to share via QR', true);
       return;
     }
     const blob = await resolveDocBlobForSend(doc);
     if (!blob) {
-      if (typeof showToast === 'function') showToast('No attached file to send', true);
+      showToast('No attached file to send', true);
       return;
     }
     qrMode = 'send';
@@ -1059,19 +1061,19 @@
     ensureModalMounted();
     configureModalModeUI();
     document.getElementById('qr-share-overlay').classList.add('show');
-    if (typeof setBodyModalLock === 'function') setBodyModalLock(true);
+    setBodyModalLock(true);
     startSession();
   };
 
-  window.closeQrShareModal = function () {
+  export const closeQrShareModal = function () {
     modalOpen = false;
     const ov = document.getElementById('qr-share-overlay');
     if (ov) ov.classList.remove('show');
-    if (typeof setBodyModalLock === 'function') setBodyModalLock(false);
+    setBodyModalLock(false);
     cleanupConnections();
   };
 
-  window.toggleQrServerSettings = function () {
+  export const toggleQrServerSettings = function () {
     const drawer = document.getElementById('qr-server-drawer');
     const btn = document.getElementById('qr-settings-btn');
     if (!drawer) return;
@@ -1084,12 +1086,12 @@
     }
   };
 
-  window.refreshQrSession = function () {
+  export const refreshQrSession = function () {
     startSession();
   };
 
-  window.applyQrServerUrl = function () {
-    const input = document.getElementById('qr-server-url');
+  export const applyQrServerUrl = function () {
+    const input = document.getElementById('qr-server-url') as HTMLInputElement | null;
     if (!input) return;
     const val = input.value.trim().replace(/\/+$/, '');
     if (val) {
@@ -1102,7 +1104,7 @@
     }
   };
 
-  window.acceptQrSender = function () {
+  export const acceptQrSender = function () {
     const b = document.getElementById('qr-accept-banner');
     if (b) b.classList.remove('show');
     if (ws && ws.readyState === WebSocket.OPEN) {
@@ -1116,7 +1118,7 @@
     }
   };
 
-  window.declineQrSender = function () {
+  export const declineQrSender = function () {
     const b = document.getElementById('qr-accept-banner');
     if (b) b.classList.remove('show');
     if (ws && ws.readyState === WebSocket.OPEN) {
@@ -1125,12 +1127,24 @@
     }
   };
 
-  window.copyQrShareUrl = async function () {
+  export const copyQrShareUrl = async function () {
     const urlEl = document.getElementById('qr-share-url');
     if (!urlEl) return;
     try {
       await navigator.clipboard.writeText(urlEl.textContent);
-      if (typeof showToast === 'function') showToast('Share link copied!');
+      showToast('Share link copied!');
     } catch {}
   };
-})();
+
+export function registerQrWindowHandlers(): void {
+  window.saveAllQrFiles = saveAllQrFiles;
+  window.openQrShareModal = openQrShareModal;
+  window.openQrSendModal = openQrSendModal;
+  window.closeQrShareModal = closeQrShareModal;
+  window.toggleQrServerSettings = toggleQrServerSettings;
+  window.refreshQrSession = refreshQrSession;
+  window.applyQrServerUrl = applyQrServerUrl;
+  window.acceptQrSender = acceptQrSender;
+  window.declineQrSender = declineQrSender;
+  window.copyQrShareUrl = copyQrShareUrl;
+}
