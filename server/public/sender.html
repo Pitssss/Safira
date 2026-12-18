@@ -503,6 +503,26 @@
       cursor: not-allowed;
     }
 
+    .btn-cancel {
+      display: none;
+      margin-top: 10px;
+      min-height: 46px;
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #FCA5A5;
+      box-shadow: none;
+    }
+
+    .btn-cancel.show {
+      display: inline-flex;
+    }
+
+    .btn-cancel:hover:not(:disabled) {
+      background: rgba(239, 68, 68, 0.24);
+      border-color: rgba(239, 68, 68, 0.72);
+      color: #FFFFFF;
+    }
+
     /* Progress Card */
     .progress-wrap {
       margin-top: 14px;
@@ -692,6 +712,14 @@
           <span id="send-btn-text">Send Files</span>
         </button>
 
+        <button type="button" class="btn btn-cancel" id="cancel-send-btn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+          <span>Cancel Transfer</span>
+        </button>
+
         <div class="progress-wrap" id="progress-wrap">
           <div class="progress-bar">
             <div class="progress-fill" id="progress-fill"></div>
@@ -773,6 +801,7 @@
     const fileListEl = document.getElementById('file-list');
     const sendBtn = document.getElementById('send-btn');
     const sendBtnText = document.getElementById('send-btn-text');
+    const cancelSendBtn = document.getElementById('cancel-send-btn');
     const progressWrap = document.getElementById('progress-wrap');
     const progressFill = document.getElementById('progress-fill');
     const progressPct = document.getElementById('progress-pct');
@@ -788,6 +817,10 @@
     let wakeLock = null;
     let keepAliveCtx = null;
     let isTransferring = false;
+    let cancelRequested = false;
+    let activeRelayXhr = null;
+    let activeSendFileId = null;
+    let cancelBufferWaiter = null;
     let pingTimer = null;
     let reconnectTimer = null;
     let reconnectAttempts = 0;
@@ -1257,6 +1290,17 @@
 
         if (msg.type === 'ice-candidate' && pc && msg.candidate) {
           try { await pc.addIceCandidate(new RTCIceCandidate(msg.candidate)); } catch { }
+          return;
+        }
+
+        if (msg.type === 'file-cancel' && sessionDirection === 'send') {
+          rxMeta = null;
+          rxChunks = [];
+          isTransferring = false;
+          releaseWakeLock();
+          setStatus('Transfer cancelled by host', '');
+          const metaEl = document.getElementById('rx-file-meta');
+          if (metaEl) metaEl.textContent = 'Cancelled by host';
         }
       };
 
@@ -1307,6 +1351,14 @@
               const blob = new Blob(rxChunks, { type: (rxMeta && rxMeta.mimeType) || 'application/octet-stream' });
               rxChunks = [];
               finalizePhoneDownload(rxMeta, blob);
+            } else if (ctrl.type === 'file-cancel') {
+              rxMeta = null;
+              rxChunks = [];
+              isTransferring = false;
+              releaseWakeLock();
+              setStatus('Transfer cancelled by host', '');
+              const metaEl = document.getElementById('rx-file-meta');
+              if (metaEl) metaEl.textContent = 'Cancelled by host';
             }
           } else if (rxMeta) {
             rxChunks.push(msgEvent.data);
@@ -1503,6 +1555,10 @@
 
     function waitForBuffer(targetLimit, stallTimeoutMs = 10000) {
       return new Promise((resolve, reject) => {
+        if (cancelRequested) {
+          reject(new Error('TRANSFER_CANCELLED'));
+          return;
+        }
         if (!dc || dc.readyState !== 'open') {
           reject(new Error('P2P_STALLED'));
           return;
@@ -1517,6 +1573,7 @@
         let pollId = null;
 
         const cleanup = () => {
+          cancelBufferWaiter = null;
           if (pollId) {
             clearInterval(pollId);
             pollId = null;
@@ -1533,15 +1590,20 @@
           cleanup();
           resolve();
         };
-        const finishReject = () => {
+        const finishReject = (reason = 'P2P_STALLED') => {
           if (settled) return;
           settled = true;
           cleanup();
-          reject(new Error('P2P_STALLED'));
+          reject(new Error(reason));
         };
+        cancelBufferWaiter = () => finishReject('TRANSFER_CANCELLED');
         const onCheck = () => {
+          if (cancelRequested) {
+            finishReject('TRANSFER_CANCELLED');
+            return;
+          }
           if (!dc || dc.readyState !== 'open') {
-            finishReject();
+            finishReject('P2P_STALLED');
             return;
           }
           if (dc.bufferedAmount <= targetLimit) {
@@ -1552,10 +1614,10 @@
             lastBuffered = dc.bufferedAmount;
             lastProgressAt = Date.now();
           } else if (Date.now() - lastProgressAt >= stallTimeoutMs) {
-            finishReject();
+            finishReject('P2P_STALLED');
           }
         };
-        const onFail = () => finishReject();
+        const onFail = () => finishReject('P2P_STALLED');
 
         dc.addEventListener('bufferedamountlow', onCheck);
         dc.addEventListener('close', onFail);
@@ -1574,7 +1636,12 @@
 
     function uploadFileViaRelay(file, onProgress) {
       return new Promise((resolve, reject) => {
+        if (cancelRequested) {
+          reject(new Error('TRANSFER_CANCELLED'));
+          return;
+        }
         const xhr = new XMLHttpRequest();
+        activeRelayXhr = xhr;
         const base = apiBase || DEFAULT_SIGNALING_SERVER;
         xhr.open('POST', `${base}/api/relay/${encodeURIComponent(sessionId)}/upload`);
         xhr.setRequestHeader('Content-Type', 'application/octet-stream');
@@ -1586,6 +1653,7 @@
           if (e.lengthComputable) onProgress(e.loaded);
         };
         xhr.onload = () => {
+          if (activeRelayXhr === xhr) activeRelayXhr = null;
           if (xhr.status >= 200 && xhr.status < 300) {
             onProgress(file.size);
             resolve();
@@ -1595,8 +1663,39 @@
             reject(new Error(msg));
           }
         };
-        xhr.onerror = () => reject(new Error('Network error during relay upload.'));
+        xhr.onerror = () => {
+          if (activeRelayXhr === xhr) activeRelayXhr = null;
+          reject(new Error('Network error during relay upload.'));
+        };
+        xhr.onabort = () => {
+          if (activeRelayXhr === xhr) activeRelayXhr = null;
+          reject(new Error('TRANSFER_CANCELLED'));
+        };
         xhr.send(file);
+      });
+    }
+
+    if (cancelSendBtn) {
+      cancelSendBtn.addEventListener('click', () => {
+        if (!isTransferring || cancelRequested) return;
+        cancelRequested = true;
+        cancelSendBtn.disabled = true;
+        const label = cancelSendBtn.querySelector('span');
+        if (label) label.textContent = 'Cancelling...';
+
+        const cancelMsg = JSON.stringify({ type: 'file-cancel', fileId: activeSendFileId || null });
+        if (dc && dc.readyState === 'open') {
+          try { dc.send(cancelMsg); } catch {}
+        }
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          try { ws.send(cancelMsg); } catch {}
+        }
+        if (activeRelayXhr) {
+          try { activeRelayXhr.abort(); } catch {}
+        }
+        if (cancelBufferWaiter) {
+          cancelBufferWaiter();
+        }
       });
     }
 
@@ -1605,7 +1704,14 @@
       if (!relayMode && (!dc || dc.readyState !== 'open')) return;
 
       isTransferring = true;
+      cancelRequested = false;
       sendBtn.disabled = true;
+      if (cancelSendBtn) {
+        cancelSendBtn.disabled = false;
+        const lbl = cancelSendBtn.querySelector('span');
+        if (lbl) lbl.textContent = 'Cancel Transfer';
+        cancelSendBtn.classList.add('show');
+      }
       progressWrap.style.display = 'block';
       hideError();
       setStatus(relayMode ? 'Transferring (Relay mode)...' : 'Transferring...', '');
@@ -1629,6 +1735,7 @@
 
       try {
         for (let idx = 0; idx < selectedFiles.length; idx++) {
+          if (cancelRequested) throw new Error('TRANSFER_CANCELLED');
           const file = selectedFiles[idx].file;
           if (relayMode) {
             await uploadFileViaRelay(file, (loaded) => updateProgress(completedBytes + loaded));
@@ -1638,6 +1745,7 @@
 
           try {
             const fileId = 'f_' + Math.random().toString(36).slice(2, 10);
+            activeSendFileId = fileId;
             dc.send(JSON.stringify({
               type: 'file-meta',
               fileId,
@@ -1648,13 +1756,16 @@
 
             let offset = 0;
             while (offset < file.size) {
+              if (cancelRequested) throw new Error('TRANSFER_CANCELLED');
               const blockEnd = Math.min(file.size, offset + READ_BLOCK_SIZE);
               const blockBuf = await file.slice(offset, blockEnd).arrayBuffer();
               let innerOffset = 0;
               while (innerOffset < blockBuf.byteLength) {
+                if (cancelRequested) throw new Error('TRANSFER_CANCELLED');
                 if (dc && dc.bufferedAmount > MAX_BUFFER) {
                   await waitForBufferLow();
                 }
+                if (cancelRequested) throw new Error('TRANSFER_CANCELLED');
                 if (!dc || dc.readyState !== 'open') {
                   throw new Error('P2P_STALLED');
                 }
@@ -1666,11 +1777,15 @@
                 updateProgress(completedBytes + sentActual);
               }
             }
+            if (cancelRequested) throw new Error('TRANSFER_CANCELLED');
             dc.send(JSON.stringify({ type: 'file-end', fileId }));
             await waitForBufferDrain();
             completedBytes += file.size;
             updateProgress(completedBytes);
           } catch (p2pErr) {
+            if (cancelRequested || (p2pErr && p2pErr.message === 'TRANSFER_CANCELLED')) {
+              throw new Error('TRANSFER_CANCELLED');
+            }
             if (!relayMode && file.size <= maxRelaySize) {
               setStatus('P2P stalled — switching to Relay mode...', '');
               activateRelayMode('P2P stalled during transfer');
@@ -1686,10 +1801,26 @@
         progressFill.style.width = '100%';
         progressPct.textContent = '100%';
       } catch (err) {
-        setStatus('Transfer failed', 'bad');
-        showError(err.message || 'Failed to send files.');
+        if (cancelRequested || (err && err.message === 'TRANSFER_CANCELLED')) {
+          setStatus('Transfer cancelled', '');
+          progressWrap.style.display = 'none';
+          progressFill.style.width = '0%';
+          progressPct.textContent = '0%';
+          progressSpeed.textContent = '0 MB/s';
+        } else {
+          setStatus('Transfer failed', 'bad');
+          showError(err.message || 'Failed to send files.');
+        }
       } finally {
         isTransferring = false;
+        cancelRequested = false;
+        activeRelayXhr = null;
+        activeSendFileId = null;
+        cancelBufferWaiter = null;
+        if (cancelSendBtn) {
+          cancelSendBtn.classList.remove('show');
+          cancelSendBtn.disabled = false;
+        }
         await releaseWakeLock();
         validateSelectedFiles();
       }

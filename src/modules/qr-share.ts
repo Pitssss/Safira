@@ -33,6 +33,10 @@ export function initQrShareModule(): void {
   let outgoingDc: RTCDataChannel | null = null;
   let outgoingRelayMode = false;
   let outgoingFallbackTimer = null;
+  let outgoingCancelRequested = false;
+  let outgoingRelayXhr: XMLHttpRequest | null = null;
+  let outgoingCancelWaiter: (() => void) | null = null;
+  let outgoingFileId: string | null = null;
 
   function isP2pActive() {
     return Boolean(
@@ -446,6 +450,11 @@ export function initQrShareModule(): void {
         return;
       }
 
+      if (msg.type === 'file-cancel') {
+        handleIncomingCancel(msg.fileId);
+        return;
+      }
+
       if (msg.type === 'sender-reconnected') {
         if (!isTransferring) {
           setStatus(isP2pActive() ? 'Connected (Direct P2P)' : 'Connected (Relay mode)', 'ok');
@@ -585,6 +594,9 @@ export function initQrShareModule(): void {
           </div>
         </div>
       </div>
+      <div class="qr-file-actions" id="qr-outgoing-actions" style="display:none;">
+        <button type="button" class="qr-btn-cancel" id="qr-cancel-send-btn" onclick="cancelQrOutgoingTransfer()">✕ Cancel Send</button>
+      </div>
     `;
     card.querySelector('.qr-file-name').textContent = fileName;
     list.appendChild(card);
@@ -648,8 +660,32 @@ export function initQrShareModule(): void {
     if (pctEl) pctEl.textContent = `${pct}%`;
   }
 
+  function handleIncomingCancel(fileId?: string) {
+    const targetId = fileId || activeFileId;
+    if (targetId) {
+      const entry = incomingFiles.get(targetId);
+      if (entry && !entry.blob) {
+        entry.chunks = [];
+        const slot = entry.row ? entry.row.querySelector('.qr-file-state-slot') : null;
+        if (slot) {
+          slot.innerHTML = '<span class="qr-error-text">✕ Cancelled by sender</span>';
+        }
+      }
+    }
+    if (!targetId || targetId === activeFileId) {
+      activeFileId = null;
+    }
+    isTransferring = false;
+    releaseWakeLock();
+    setStatus('Sender cancelled transfer', '');
+  }
+
   function waitOutgoingBuffer(targetLimit: number, stallTimeoutMs = 10000) {
     return new Promise<void>((resolve, reject) => {
+      if (outgoingCancelRequested) {
+        reject(new Error('TRANSFER_CANCELLED'));
+        return;
+      }
       if (!outgoingDc || outgoingDc.readyState !== 'open') {
         reject(new Error('P2P_STALLED'));
         return;
@@ -664,6 +700,7 @@ export function initQrShareModule(): void {
       let pollId: ReturnType<typeof setInterval> | null = null;
 
       const cleanup = () => {
+        outgoingCancelWaiter = null;
         if (pollId) {
           clearInterval(pollId);
           pollId = null;
@@ -680,15 +717,19 @@ export function initQrShareModule(): void {
         cleanup();
         resolve();
       };
-      const finishReject = () => {
+      const finishReject = (code = 'P2P_STALLED') => {
         if (settled) return;
         settled = true;
         cleanup();
-        reject(new Error('P2P_STALLED'));
+        reject(new Error(code));
       };
       const onCheck = () => {
+        if (outgoingCancelRequested) {
+          finishReject('TRANSFER_CANCELLED');
+          return;
+        }
         if (!outgoingDc || outgoingDc.readyState !== 'open') {
-          finishReject();
+          finishReject('P2P_STALLED');
           return;
         }
         if (outgoingDc.bufferedAmount <= targetLimit) {
@@ -699,11 +740,12 @@ export function initQrShareModule(): void {
           lastBuffered = outgoingDc.bufferedAmount;
           lastProgressAt = Date.now();
         } else if (Date.now() - lastProgressAt >= stallTimeoutMs) {
-          finishReject();
+          finishReject('P2P_STALLED');
         }
       };
-      const onFail = () => finishReject();
+      const onFail = () => finishReject('P2P_STALLED');
 
+      outgoingCancelWaiter = () => finishReject('TRANSFER_CANCELLED');
       outgoingDc.addEventListener('bufferedamountlow', onCheck);
       outgoingDc.addEventListener('close', onFail);
       outgoingDc.addEventListener('error', onFail);
@@ -713,12 +755,21 @@ export function initQrShareModule(): void {
 
   async function streamOutgoingBlobP2P() {
     if (!outgoingDc || outgoingDc.readyState !== 'open' || !outgoingBlob) return;
+    outgoingCancelRequested = false;
     isTransferring = true;
     await acquireWakeLock();
     const fileName = outgoingDoc.fileName || outgoingDoc.name || 'document';
     const mimeType = outgoingDoc.fileType || outgoingBlob.type || 'application/octet-stream';
     const total = outgoingBlob.size;
     const fileId = 'f_' + Math.random().toString(36).slice(2, 10);
+    outgoingFileId = fileId;
+    const actionsEl = document.getElementById('qr-outgoing-actions');
+    const cancelBtn = document.getElementById('qr-cancel-send-btn') as HTMLButtonElement | null;
+    if (actionsEl) actionsEl.style.display = 'flex';
+    if (cancelBtn) {
+      cancelBtn.disabled = false;
+      cancelBtn.textContent = '✕ Cancel Send';
+    }
     const CHUNK = 16 * 1024;
     const READ_BLOCK = 512 * 1024;
     const MAX_BUF = 512 * 1024;
@@ -728,12 +779,15 @@ export function initQrShareModule(): void {
       outgoingDc.send(JSON.stringify({ type: 'file-meta', fileId, name: fileName, mimeType, size: total }));
       let offset = 0;
       while (offset < total) {
+        if (outgoingCancelRequested) throw new Error('TRANSFER_CANCELLED');
         const blockBuf = await outgoingBlob.slice(offset, Math.min(total, offset + READ_BLOCK)).arrayBuffer();
         let inner = 0;
         while (inner < blockBuf.byteLength) {
+          if (outgoingCancelRequested) throw new Error('TRANSFER_CANCELLED');
           if (outgoingDc && outgoingDc.bufferedAmount > MAX_BUF) {
             await waitOutgoingBuffer(128 * 1024, 10000);
           }
+          if (outgoingCancelRequested) throw new Error('TRANSFER_CANCELLED');
           if (!outgoingDc || outgoingDc.readyState !== 'open') {
             throw new Error('P2P_STALLED');
           }
@@ -745,6 +799,7 @@ export function initQrShareModule(): void {
           updateOutgoingProgress(actualSent, total, startMs);
         }
       }
+      if (outgoingCancelRequested) throw new Error('TRANSFER_CANCELLED');
       outgoingDc.send(JSON.stringify({ type: 'file-end', fileId }));
       await waitOutgoingBuffer(0, 10000);
       updateOutgoingProgress(total, total, startMs);
@@ -752,6 +807,12 @@ export function initQrShareModule(): void {
       if (stateEl) stateEl.innerHTML = '<span class="qr-completed-pill">✓ Sent to Phone</span>';
       setStatus('Done — File sent to phone!', 'ok');
     } catch (err) {
+      if (outgoingCancelRequested || (err && err.message === 'TRANSFER_CANCELLED')) {
+        const stateEl = document.getElementById('qr-outgoing-state');
+        if (stateEl) stateEl.innerHTML = '<span class="qr-error-text">✕ Cancelled</span>';
+        setStatus('Transfer cancelled', '');
+        return;
+      }
       if (!outgoingRelayMode && outgoingBlob && outgoingBlob.size <= 100 * 1024 * 1024) {
         setStatus('P2P stalled — switching to Relay mode...', '');
         await sendOutgoingViaRelay(getDefaultServerUrl());
@@ -760,12 +821,17 @@ export function initQrShareModule(): void {
       setStatus('Send error: ' + (err.message || 'failed'), 'bad');
     } finally {
       isTransferring = false;
+      outgoingCancelRequested = false;
+      outgoingFileId = null;
+      outgoingCancelWaiter = null;
+      const doneActionsEl = document.getElementById('qr-outgoing-actions');
+      if (doneActionsEl) doneActionsEl.style.display = 'none';
       await releaseWakeLock();
     }
   }
 
   async function sendOutgoingViaRelay(baseUrl) {
-    if (outgoingRelayMode || !outgoingBlob) return;
+    if (outgoingRelayMode || !outgoingBlob || outgoingCancelRequested) return;
     outgoingRelayMode = true;
     if (outgoingFallbackTimer) {
       clearTimeout(outgoingFallbackTimer);
@@ -783,10 +849,18 @@ export function initQrShareModule(): void {
     const startMs = Date.now();
     isTransferring = true;
     await acquireWakeLock();
+    const actionsEl = document.getElementById('qr-outgoing-actions');
+    const cancelBtn = document.getElementById('qr-cancel-send-btn') as HTMLButtonElement | null;
+    if (actionsEl) actionsEl.style.display = 'flex';
+    if (cancelBtn) {
+      cancelBtn.disabled = false;
+      cancelBtn.textContent = '✕ Cancel Send';
+    }
 
     try {
       await new Promise<void>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
+        outgoingRelayXhr = xhr;
         xhr.open('POST', `${baseUrl}/api/relay/${encodeURIComponent(sessionId)}/upload?target=sender`);
         xhr.setRequestHeader('Content-Type', 'application/octet-stream');
         xhr.setRequestHeader('X-File-Name', encodeURIComponent(fileName));
@@ -796,6 +870,7 @@ export function initQrShareModule(): void {
           if (e.lengthComputable) updateOutgoingProgress(e.loaded, outgoingBlob.size, startMs);
         };
         xhr.onload = () => {
+          if (outgoingRelayXhr === xhr) outgoingRelayXhr = null;
           if (xhr.status >= 200 && xhr.status < 300) resolve();
           else {
             let msg = 'Relay upload failed';
@@ -803,16 +878,34 @@ export function initQrShareModule(): void {
             reject(new Error(msg));
           }
         };
-        xhr.onerror = () => reject(new Error('Network error during relay upload'));
+        xhr.onerror = () => {
+          if (outgoingRelayXhr === xhr) outgoingRelayXhr = null;
+          reject(new Error('Network error during relay upload'));
+        };
+        xhr.onabort = () => {
+          if (outgoingRelayXhr === xhr) outgoingRelayXhr = null;
+          reject(new Error('TRANSFER_CANCELLED'));
+        };
         xhr.send(outgoingBlob);
       });
       const stateEl = document.getElementById('qr-outgoing-state');
       if (stateEl) stateEl.innerHTML = '<span class="qr-completed-pill">✓ Sent to Phone (Relay)</span>';
       setStatus('Done — File ready on phone!', 'ok');
     } catch (err) {
-      setStatus(err.message || 'Relay upload failed', 'bad');
+      if (outgoingCancelRequested || (err && err.message === 'TRANSFER_CANCELLED')) {
+        const stateEl = document.getElementById('qr-outgoing-state');
+        if (stateEl) stateEl.innerHTML = '<span class="qr-error-text">✕ Cancelled</span>';
+        setStatus('Transfer cancelled', '');
+      } else {
+        setStatus(err.message || 'Relay upload failed', 'bad');
+      }
     } finally {
       isTransferring = false;
+      outgoingRelayXhr = null;
+      outgoingCancelRequested = false;
+      outgoingFileId = null;
+      const doneActionsEl = document.getElementById('qr-outgoing-actions');
+      if (doneActionsEl) doneActionsEl.style.display = 'none';
       await releaseWakeLock();
     }
   }
@@ -880,6 +973,8 @@ export function initQrShareModule(): void {
             startIncomingFile(ctrl);
           } else if (ctrl.type === 'file-end') {
             finishIncomingFile(ctrl.fileId);
+          } else if (ctrl.type === 'file-cancel') {
+            handleIncomingCancel(ctrl.fileId);
           }
         } else {
           appendFileChunk(msgEvent.data);
@@ -1263,6 +1358,28 @@ export function initQrShareModule(): void {
     }
   };
 
+  export const cancelQrOutgoingTransfer = function () {
+    outgoingCancelRequested = true;
+    const cancelBtn = document.getElementById('qr-cancel-send-btn') as HTMLButtonElement | null;
+    if (cancelBtn) {
+      cancelBtn.disabled = true;
+      cancelBtn.textContent = 'Cancelling...';
+    }
+    const payload = JSON.stringify({ type: 'file-cancel', fileId: outgoingFileId });
+    if (outgoingDc && outgoingDc.readyState === 'open') {
+      try { outgoingDc.send(payload); } catch {}
+    }
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      try { ws.send(payload); } catch {}
+    }
+    if (outgoingRelayXhr) {
+      try { outgoingRelayXhr.abort(); } catch {}
+    }
+    if (outgoingCancelWaiter) {
+      outgoingCancelWaiter();
+    }
+  };
+
   export const copyQrShareUrl = async function () {
     const urlEl = document.getElementById('qr-share-url');
     if (!urlEl) return;
@@ -1282,5 +1399,6 @@ export function registerQrWindowHandlers(): void {
   window.applyQrServerUrl = applyQrServerUrl;
   window.acceptQrSender = acceptQrSender;
   window.declineQrSender = declineQrSender;
+  window.cancelQrOutgoingTransfer = cancelQrOutgoingTransfer;
   window.copyQrShareUrl = copyQrShareUrl;
 }

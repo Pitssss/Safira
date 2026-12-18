@@ -587,7 +587,7 @@ wss.on('connection', (ws, req) => {
       return;
     }
 
-    if (type === 'offer' || type === 'answer' || type === 'ice-candidate') {
+    if (type === 'offer' || type === 'answer' || type === 'ice-candidate' || type === 'file-cancel') {
       if (!room.accepted) {
         sendJson(ws, { type: 'error', message: 'Waiting for receiver acceptance.' });
         return;
