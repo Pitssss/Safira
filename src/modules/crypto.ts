@@ -204,3 +204,52 @@ export async function computeFileFingerprint(file: File | null): Promise<string 
   }
   return `${file.name}|${file.size}|${file.lastModified || 0}`;
 }
+
+const SFV3_MAGIC = [0x53, 0x46, 0x56, 0x33]; // 'SFV3'
+
+export async function encryptBinaryForCloud(
+  plainBytes: Uint8Array,
+  secret: string
+): Promise<Uint8Array> {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveVaultKey(secret, salt);
+  const cipherBuf = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    key,
+    plainBytes as BufferSource
+  );
+  const ct = new Uint8Array(cipherBuf);
+  const out = new Uint8Array(4 + 16 + 12 + ct.byteLength);
+  out.set(SFV3_MAGIC, 0);
+  out.set(salt, 4);
+  out.set(iv, 20);
+  out.set(ct, 32);
+  return out;
+}
+
+export async function decryptBinaryFromCloud(
+  packed: ArrayBuffer | Uint8Array,
+  secret: string
+): Promise<Uint8Array> {
+  const bytes = packed instanceof Uint8Array ? packed : new Uint8Array(packed);
+  if (
+    bytes.byteLength < 33 ||
+    bytes[0] !== SFV3_MAGIC[0] ||
+    bytes[1] !== SFV3_MAGIC[1] ||
+    bytes[2] !== SFV3_MAGIC[2] ||
+    bytes[3] !== SFV3_MAGIC[3]
+  ) {
+    throw new Error('Invalid encrypted binary payload header');
+  }
+  const salt = bytes.slice(4, 20);
+  const iv = bytes.slice(20, 32);
+  const ct = bytes.slice(32);
+  const key = await deriveVaultKey(secret, salt);
+  const plainBuf = await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: iv as BufferSource },
+    key,
+    ct as BufferSource
+  );
+  return new Uint8Array(plainBuf);
+}

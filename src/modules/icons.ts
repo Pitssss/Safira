@@ -13,7 +13,8 @@ export const DB_NAME = 'KeepsafeVaultDB_v1';
 export const DB_VERSION = 1;
 export const DB_STORE = 'documents';
 export const INLINE_DATAURL_MAX_BYTES = 12 * 1024 * 1024;
-export const VAULT_CLOUD_KV_QUOTA_BYTES = 20 * 1024 * 1024;
+export const MAX_KV_FILE_BYTES = 20 * 1024 * 1024;
+export const VAULT_CLOUD_KV_QUOTA_BYTES = 1024 * 1024 * 1024;
 
 export const ICONS: Record<string, string> = {
   all: '<svg viewBox="0 0 16 16" fill="none"><path d="M2 4.5C2 3.67 2.67 3 3.5 3H6.5L8 4.5H12.5C13.33 4.5 14 5.17 14 6V11.5C14 12.33 13.33 13 12.5 13H3.5C2.67 13 2 12.33 2 11.5V4.5Z" stroke="currentColor" stroke-width="1.3"/></svg>',

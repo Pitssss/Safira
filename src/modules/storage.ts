@@ -13,6 +13,7 @@ import {
   ICONS,
   INLINE_DATAURL_MAX_BYTES,
   LS_CLOUD_CONFIG,
+  MAX_KV_FILE_BYTES,
 } from './icons';
 import {
   getActiveUserKey,
@@ -172,6 +173,11 @@ function mergeDocVariant(primary: VaultDoc, secondary: VaultDoc): VaultDoc {
     merged.r2Stored = secondary.r2Stored;
     merged.r2Size = secondary.r2Size;
   }
+  if (!merged.kvFileId && secondary.kvFileId) {
+    merged.kvFileId = secondary.kvFileId;
+    merged.kvStored = secondary.kvStored;
+    merged.kvSyncedHash = secondary.kvSyncedHash;
+  }
   return merged;
 }
 
@@ -209,7 +215,8 @@ export async function reconcileWithCloudDocs(
       continue;
     }
     mergedMap.set(local.id, local);
-    if (!cloudDocIds.has(local.id) && !(local.fileBlob instanceof Blob) && !local.localOnly) {
+    const localSize = getDocSizeBytes(local);
+    if (!cloudDocIds.has(local.id) && !local.localOnly && localSize <= MAX_KV_FILE_BYTES) {
       runtime.vaultHasPendingLocalChanges = true;
     }
   }
@@ -299,6 +306,70 @@ export function buildCloudSyncPayload(allDocsList: VaultDoc[], trashList: VaultD
     packedDocs.push(d);
   }
   return { packedDocs, cloudTrash, cloudEligibleDocs };
+}
+
+export function buildKvManifestDocs(docsList: VaultDoc[]): VaultDoc[] {
+  return (docsList || []).map((d) => {
+    if (d.kvStored && d.kvFileId) {
+      const stripped: VaultDoc = { ...d };
+      delete stripped.fileDataUrl;
+      delete stripped.dataUrl;
+      delete stripped.fileBlob;
+      delete stripped.pdfThumbnail;
+      delete stripped.videoThumbnail;
+      return stripped;
+    }
+    return d;
+  });
+}
+
+export async function docToRawBytes(doc: VaultDoc): Promise<Uint8Array | null> {
+  if (!doc) return null;
+  if (doc.fileBlob instanceof Blob) {
+    return new Uint8Array(await doc.fileBlob.arrayBuffer());
+  }
+  const url = doc.fileDataUrl || doc.dataUrl;
+  if (!url) return null;
+  const commaIdx = url.indexOf(',');
+  if (url.startsWith('data:') && commaIdx >= 0) {
+    const meta = url.slice(0, commaIdx);
+    const payload = url.slice(commaIdx + 1);
+    if (/;base64/i.test(meta)) {
+      const binStr = atob(payload.replace(/\s+/g, ''));
+      const out = new Uint8Array(binStr.length);
+      for (let i = 0; i < binStr.length; i++) out[i] = binStr.charCodeAt(i);
+      return out;
+    }
+    return new TextEncoder().encode(decodeURIComponent(payload));
+  }
+  try {
+    const res = await fetch(url);
+    return new Uint8Array(await res.arrayBuffer());
+  } catch {
+    return null;
+  }
+}
+
+export async function hydrateDocWithBytes(doc: VaultDoc, rawBytes: Uint8Array): Promise<VaultDoc> {
+  const mime = doc.fileType || 'application/octet-stream';
+  const blob = new Blob([rawBytes as BlobPart], { type: mime });
+  const out: VaultDoc = { ...doc };
+  if (rawBytes.byteLength > INLINE_DATAURL_MAX_BYTES) {
+    out.fileBlob = blob;
+    out.fileDataUrl = null;
+    out.localOnly = false;
+  } else {
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('Failed to encode hydrated file'));
+      reader.readAsDataURL(blob);
+    });
+    out.fileDataUrl = dataUrl;
+    out.fileBlob = null;
+    out.localOnly = false;
+  }
+  return out;
 }
 
 export function getUserFolders(): VaultFolder[] {
@@ -413,7 +484,7 @@ export function loadFileIntoForm(
       type: mime,
       size: file.size,
       fileHash: fileHash || null,
-      localOnly: true,
+      localOnly: file.size > MAX_KV_FILE_BYTES,
     };
     onPreview(state.fileData);
     return;

@@ -1,6 +1,7 @@
 import {
   checkAndAutoSyncOnOpen,
   checkCloudflareAccountExists,
+  hydrateCloudDocsFromKv,
   probeCloudR2Status,
   pullFromCloudflare,
   pushToCloudflare,
@@ -8,6 +9,7 @@ import {
   requestPersistentStorage,
   syncVaultToCloud,
   updateCloudStatusUI,
+  uploadKvCloudFile,
 } from './cloud';
 import {
   base64ToBuffer,
@@ -26,6 +28,7 @@ import {
   LS_SESSION,
   LS_THEME,
   LS_USERS,
+  MAX_KV_FILE_BYTES,
 } from './icons';
 import {
   getActiveUserKey,
@@ -41,10 +44,12 @@ import {
 } from './state';
 import {
   buildCloudSyncPayload,
+  buildKvManifestDocs,
   dbClearAllDocs,
   dbGetAllDocs,
   dbPutDoc,
   getCloudConfig,
+  getDocSizeBytes,
   isCloudConfigured,
   loadDocs,
   reconcileWithCloudDocs,
@@ -386,7 +391,8 @@ export async function handleLogin(): Promise<void> {
 
       runtime.currentUser = restoredUser;
       if (Array.isArray(decrypted.docs)) {
-        for (const doc of decrypted.docs) {
+        const hydrated = await hydrateCloudDocsFromKv(cloudCfg, key, decrypted.docs, hash, authToken);
+        for (const doc of hydrated) {
           doc.userKey = key;
           await dbPutDoc(doc, hash);
         }
@@ -464,9 +470,15 @@ export async function handleLogin(): Promise<void> {
         await saveTrash();
       }
       if (Array.isArray(dec.docs) && dec.docs.length > 0) {
-        await reconcileWithCloudDocs(
+        const hydrated = await hydrateCloudDocsFromKv(
+          cfg,
           activeKey,
           dec.docs,
+          runtime.currentUser!.passHash
+        );
+        await reconcileWithCloudDocs(
+          activeKey,
+          hydrated,
           false,
           Array.isArray(dec.deletedIds) ? dec.deletedIds : []
         );
@@ -540,28 +552,47 @@ export async function handleForgotPasswordReset(): Promise<void> {
           return [];
         }
       })();
-      const { packedDocs, cloudTrash } = buildCloudSyncPayload(localDocs, trashList);
-      if (isCloudConfigured(cfg) && packedDocs.length > 0) {
-        const payload = {
-          app: 'Keepsafe Vault',
-          version: 2,
-          user: users[key],
-          docs: packedDocs,
-          trash: cloudTrash,
-          exportedAt: new Date().toISOString(),
-        };
-        const encrypted = await encryptVaultPayload(payload, newHash);
-        const prov =
-          cfg.provider ||
-          (cfg.cfUrl ? 'cloudflare' : cfg.url && cfg.url.includes('supabase') ? 'supabase' : 'cloudflare');
+      const prov =
+        cfg.provider ||
+        (cfg.cfUrl ? 'cloudflare' : cfg.url && cfg.url.includes('supabase') ? 'supabase' : 'cloudflare');
+      if (isCloudConfigured(cfg)) {
         if (prov === 'cloudflare') {
           const nextAuth = await computeVaultAuthToken(key, newHash);
           const prevAuth = await computeVaultAuthToken(key, oldPassHash);
-          await pushToCloudflare(cfg, key, encrypted, nextAuth, prevAuth);
+          const eligibleDocs = localDocs.filter((d) => getDocSizeBytes(d) <= MAX_KV_FILE_BYTES);
+          const eligibleTrash = trashList.filter((d: any) => getDocSizeBytes(d) <= MAX_KV_FILE_BYTES);
+          for (const d of [...eligibleDocs, ...eligibleTrash]) {
+            await uploadKvCloudFile(cfg, key, d, newHash, nextAuth, prevAuth);
+          }
+          if (eligibleDocs.length > 0) {
+            const payload = {
+              app: 'Keepsafe Vault',
+              version: 3,
+              user: users[key],
+              docs: buildKvManifestDocs(eligibleDocs),
+              trash: buildKvManifestDocs(eligibleTrash),
+              exportedAt: new Date().toISOString(),
+            };
+            const encrypted = await encryptVaultPayload(payload, newHash);
+            await pushToCloudflare(cfg, key, encrypted, nextAuth, prevAuth);
+            localStorage.setItem(LS_LAST_SYNC, new Date().toISOString());
+          }
         } else {
-          await pushToSupabase(cfg, key, encrypted);
+          const { packedDocs, cloudTrash } = buildCloudSyncPayload(localDocs, trashList);
+          if (packedDocs.length > 0) {
+            const payload = {
+              app: 'Keepsafe Vault',
+              version: 2,
+              user: users[key],
+              docs: packedDocs,
+              trash: cloudTrash,
+              exportedAt: new Date().toISOString(),
+            };
+            const encrypted = await encryptVaultPayload(payload, newHash);
+            await pushToSupabase(cfg, key, encrypted);
+            localStorage.setItem(LS_LAST_SYNC, new Date().toISOString());
+          }
         }
-        localStorage.setItem(LS_LAST_SYNC, new Date().toISOString());
       }
     } catch (syncErr) {
       console.warn('Password reset cloud re-sync notice:', syncErr);

@@ -18,8 +18,10 @@ interface StoredVaultRecord {
 }
 
 const memoryCache = new Map<string, StoredVaultRecord | string>();
+const memoryFileCache = new Map<string, ArrayBuffer>();
 const MAX_MEMORY_CACHE_ITEMS = 50;
 const MAX_KV_PAYLOAD_SIZE = 22 * 1024 * 1024; // 22MB limit (KV hard limit is 25MB)
+const MAX_KV_FILE_BYTES = 24 * 1024 * 1024; // 24MB raw encrypted binary limit per KV file key
 
 async function sha256Hex(str: string): Promise<string> {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(str || '')));
@@ -94,6 +96,9 @@ export default {
             service: 'Safira Vault Cloudflare Sync',
             kv_bound: hasKV,
             r2_bound: hasR2,
+            kv_per_file: true,
+            kv_quota_bytes: 1024 * 1024 * 1024,
+            max_kv_file_bytes: 20 * 1024 * 1024,
             auth_enforced: true,
             storage_type: hasKV
               ? hasR2
@@ -223,6 +228,89 @@ export default {
         }
         if (request.method === 'DELETE') {
           await env.VAULT_R2.delete(r2Key);
+          return new Response(JSON.stringify({ success: true }), {
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+      }
+
+      // Per-File Encrypted Binary Cloudflare KV Endpoint (unlocks 1 GB free KV tier)
+      if (url.pathname === '/api/kv/file') {
+        const userId = url.searchParams.get('user_id');
+        const fileId = url.searchParams.get('file_id');
+        if (!userId || !fileId || !/^[A-Za-z0-9_.-]+$/.test(fileId)) {
+          return new Response(JSON.stringify({ error: 'Missing or invalid user_id / file_id' }), {
+            status: 400,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+
+        const rawAccount = env.VAULT_KV
+          ? await env.VAULT_KV.get('vault:' + userId)
+          : memoryCache.get(userId) || null;
+        if (rawAccount) {
+          const authCheck = await authorizeUserRecord(rawAccount, vaultAuth, vaultAuthPrev);
+          if (!authCheck.allowed) {
+            return new Response(
+              JSON.stringify({ error: 'Unauthorized: invalid vault auth credentials.' }),
+              {
+                status: 401,
+                headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+              }
+            );
+          }
+        }
+
+        const kvKey = `vault_file:${userId}/${fileId}`;
+        if (request.method === 'PUT') {
+          const bodyBuf = await request.arrayBuffer();
+          if (bodyBuf.byteLength > MAX_KV_FILE_BYTES) {
+            return new Response(
+              JSON.stringify({ error: 'Encrypted file exceeds 24MB Cloudflare KV per-key limit.' }),
+              {
+                status: 413,
+                headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+              }
+            );
+          }
+          if (env.VAULT_KV) {
+            await env.VAULT_KV.put(kvKey, bodyBuf);
+          } else {
+            memoryFileCache.set(kvKey, bodyBuf);
+          }
+          return new Response(
+            JSON.stringify({ success: true, key: kvKey, size: bodyBuf.byteLength }),
+            {
+              headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+            }
+          );
+        }
+
+        if (request.method === 'GET') {
+          const buf = env.VAULT_KV
+            ? await env.VAULT_KV.get(kvKey, 'arrayBuffer')
+            : memoryFileCache.get(kvKey) || null;
+          if (!buf) {
+            return new Response(JSON.stringify({ error: 'KV file not found' }), {
+              status: 404,
+              headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+            });
+          }
+          return new Response(buf, {
+            headers: {
+              ...corsHeaders,
+              'Content-Type': 'application/octet-stream',
+              'Content-Length': String(buf.byteLength),
+            },
+          });
+        }
+
+        if (request.method === 'DELETE') {
+          if (env.VAULT_KV) {
+            await env.VAULT_KV.delete(kvKey);
+          } else {
+            memoryFileCache.delete(kvKey);
+          }
           return new Response(JSON.stringify({ success: true }), {
             headers: { ...corsHeaders, 'Content-Type': 'application/json' },
           });

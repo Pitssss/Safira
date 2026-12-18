@@ -3,6 +3,7 @@ import { closeProfileModal, syncMobileNav } from './auth';
 import {
   closeCloudModal,
   closeGateRecoverModal,
+  deleteKvCloudFile,
   openCloudModal,
   openGateRecoverModal,
   syncR2LargeDoc,
@@ -16,6 +17,7 @@ import {
   formatStorageBytes,
   ICONS,
   INLINE_DATAURL_MAX_BYTES,
+  MAX_KV_FILE_BYTES,
   VAULT_CLOUD_KV_QUOTA_BYTES,
 } from './icons';
 import {
@@ -661,13 +663,13 @@ export function updateStorageWidget(): void {
   for (const d of allItems) {
     const sz = getDocSizeBytes(d);
     totalLocalBytes += sz;
-    if (!(d.fileBlob instanceof Blob) && !d.localOnly) {
+    if ((d.kvStored || sz <= MAX_KV_FILE_BYTES) && !d.localOnly) {
       cloudRawBytes += sz;
     }
   }
 
   if (usedEl) usedEl.textContent = formatStorageBytes(cloudRawBytes);
-  if (quotaLbl) quotaLbl.textContent = runtime.isCloudR2Available ? 'of 20 MB KV (+ R2)' : 'of 20 MB Cloud KV';
+  if (quotaLbl) quotaLbl.textContent = runtime.isCloudR2Available ? 'of 1 GB KV (+ R2)' : 'of 1 GB Cloud KV';
   if (localSubEl) {
     const quotaNote = runtime.browserStorageQuotaBytes
       ? ' / ' + formatStorageBytes(runtime.browserStorageQuotaBytes)
@@ -872,6 +874,7 @@ export async function deleteDoc(id: string): Promise<void> {
     if (!confirm('Permanently delete "' + docName + '"? This action cannot be undone.')) return;
     state.trash = (state.trash || []).filter((d) => d.id !== docId);
     markDocIdsDeleted([docId]);
+    void deleteKvCloudFile(docId);
     await dbDeleteDoc(docId);
     revokeDocMediaUrls(docId);
     await saveTrash();
@@ -966,6 +969,7 @@ export async function emptyTrash(): Promise<void> {
   for (const item of state.trash) {
     if (item && item.id) {
       purgedIds.push(item.id);
+      void deleteKvCloudFile(item.id);
       if (item.fileBlob instanceof Blob) await dbDeleteDoc(item.id);
       revokeDocMediaUrls(item.id);
     }
@@ -1121,6 +1125,7 @@ export async function bulkDeleteSelected(): Promise<void> {
     state.trash = (state.trash || []).filter((d) => !state.selectedIds.has(d.id));
     markDocIdsDeleted(ids);
     for (const id of ids) {
+      void deleteKvCloudFile(id);
       await dbDeleteDoc(id);
       revokeDocMediaUrls(id);
     }
@@ -1473,9 +1478,9 @@ export function render(): void {
             '<td class="cs-hide-mobile"><span style="font-size:12px; color:var(--text-dim);">' +
             (isTrashView
               ? 'In Recycle Bin'
-              : d.fileBlob instanceof Blob || d.localOnly
-                ? 'Local Vault'
-                : 'Synced (KV)') +
+              : d.kvStored || (!d.localOnly && getDocSizeBytes(d) <= MAX_KV_FILE_BYTES)
+                ? 'Synced (KV)'
+                : 'Local Vault (>20 MB)') +
             '</span></td>' +
             '<td style="text-align:right; white-space:nowrap;">' +
             (isTrashView
@@ -1853,19 +1858,18 @@ export async function batchImportFiles(fileList: FileList | File[]): Promise<voi
       }
     }
     const mime = file.type || 'application/octet-stream';
-    const isLarge = file.size > INLINE_DATAURL_MAX_BYTES;
+    const isLargeBlob = file.size > INLINE_DATAURL_MAX_BYTES;
+    const isBeyondKvLimit = file.size > MAX_KV_FILE_BYTES;
     let dataUrl: string | null = null;
-    if (!isLarge) {
+    if (!isLargeBlob) {
       dataUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = (ev) => resolve(String(ev.target?.result || ''));
         reader.onerror = () => reject(new Error('Read error'));
         reader.readAsDataURL(file);
       });
-    } else {
-      needsCloudSync = needsCloudSync || runtime.isCloudR2Available;
     }
-    if (!isLarge) needsCloudSync = true;
+    if (!isBeyondKvLimit || runtime.isCloudR2Available) needsCloudSync = true;
 
     const newDoc: VaultDoc = {
       id: 'd' + Date.now() + Math.random().toString(36).slice(2, 7),
@@ -1876,8 +1880,8 @@ export async function batchImportFiles(fileList: FileList | File[]): Promise<voi
       tags: [],
       notes: '',
       fileDataUrl: dataUrl,
-      fileBlob: isLarge ? file : null,
-      localOnly: isLarge,
+      fileBlob: isLargeBlob ? file : null,
+      localOnly: isBeyondKvLimit,
       fileHash: fp || undefined,
       fileName: file.name,
       fileType: mime,
@@ -1888,7 +1892,7 @@ export async function batchImportFiles(fileList: FileList | File[]): Promise<voi
     };
     state.docs.unshift(newDoc);
     await dbPutDoc(newDoc);
-    if (isLarge && runtime.isCloudR2Available) {
+    if (isBeyondKvLimit && runtime.isCloudR2Available) {
       syncR2LargeDoc(newDoc).catch(() => {});
     }
     added++;
@@ -1959,6 +1963,8 @@ export async function saveDocument(): Promise<void> {
         targetDoc.fileDataUrl = state.fileData.dataUrl || null;
         targetDoc.fileBlob = state.fileData.blob || null;
         targetDoc.localOnly = !!state.fileData.localOnly;
+        targetDoc.kvSyncedHash = undefined;
+        targetDoc.kvStored = false;
         targetDoc.fileHash = state.fileData.fileHash || targetDoc.fileHash || undefined;
         targetDoc.pdfThumbnail = state.fileData.pdfThumbnail || null;
         targetDoc.fileName = state.fileData.name;

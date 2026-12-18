@@ -1,11 +1,20 @@
 import type { CloudConfig, VaultDoc } from '../types/vault';
 import {
   computeVaultAuthToken,
+  decryptBinaryFromCloud,
   decryptVaultPayload,
+  encryptBinaryForCloud,
   encryptVaultPayload,
   sha256,
 } from './crypto';
-import { DEFAULT_CF_WORKER, LS_CLOUD_CONFIG, LS_LAST_SYNC, LS_REMEMBER, LS_SESSION } from './icons';
+import {
+  DEFAULT_CF_WORKER,
+  LS_CLOUD_CONFIG,
+  LS_LAST_SYNC,
+  LS_REMEMBER,
+  LS_SESSION,
+  MAX_KV_FILE_BYTES,
+} from './icons';
 import {
   getActiveUserKey,
   getDeletedDocIds,
@@ -20,9 +29,13 @@ import {
 } from './state';
 import {
   buildCloudSyncPayload,
+  buildKvManifestDocs,
   dbGetAllDocs,
   dbPutDoc,
+  docToRawBytes,
   getCloudConfig,
+  getDocSizeBytes,
+  hydrateDocWithBytes,
   isCloudConfigured,
   loadDocs,
   reconcileWithCloudDocs,
@@ -93,6 +106,163 @@ export async function syncR2LargeDoc(doc: VaultDoc): Promise<boolean> {
     console.warn('R2 large-file upload note:', e);
   }
   return false;
+}
+
+/* --- Per-File Encrypted Cloudflare KV Engine (1 GB Free Tier) --- */
+export async function uploadKvCloudFile(
+  cfg: CloudConfig,
+  userKeyStr: string,
+  doc: VaultDoc,
+  passHash: string,
+  explicitAuthToken?: string,
+  prevAuthToken?: string
+): Promise<boolean> {
+  if (!doc || !doc.id || !passHash) return false;
+  const docSize = getDocSizeBytes(doc);
+  if (docSize > MAX_KV_FILE_BYTES) return false;
+
+  const sig = doc.fileHash || `${doc.id}:${docSize}:${doc.fileName || ''}`;
+  if (!prevAuthToken && doc.kvStored && doc.kvFileId === doc.id && doc.kvSyncedHash === sig) {
+    return true;
+  }
+
+  const rawBytes = await docToRawBytes(doc);
+  if (!rawBytes || rawBytes.byteLength === 0 || rawBytes.byteLength > MAX_KV_FILE_BYTES) {
+    return false;
+  }
+
+  const encryptedBytes = await encryptBinaryForCloud(rawBytes, passHash);
+  const baseUrl = String((cfg && (cfg.cfUrl || cfg.url)) || DEFAULT_CF_WORKER).replace(/\/+$/, '');
+  const endpoint = `${baseUrl}/api/kv/file?user_id=${encodeURIComponent(userKeyStr)}&file_id=${encodeURIComponent(doc.id)}`;
+  const headers: Record<string, string> = { 'Content-Type': 'application/octet-stream' };
+  const token = String((cfg && (cfg.cfToken || cfg.key)) || '');
+  if (token) headers['X-Sync-Secret'] = token;
+  const authTok = explicitAuthToken || (await computeVaultAuthToken(userKeyStr, passHash));
+  if (authTok) headers['X-Vault-Auth'] = authTok;
+  if (prevAuthToken) headers['X-Vault-Auth-Prev'] = prevAuthToken;
+
+  const res = await fetch(endpoint, {
+    method: 'PUT',
+    headers,
+    body: encryptedBytes as BodyInit,
+  });
+  if (!res.ok) {
+    return false;
+  }
+
+  doc.kvFileId = doc.id;
+  doc.kvStored = true;
+  doc.kvSyncedHash = sig;
+  doc.localOnly = false;
+  await dbPutDoc(doc, passHash);
+  return true;
+}
+
+export async function downloadKvCloudFile(
+  cfg: CloudConfig,
+  userKeyStr: string,
+  fileId: string,
+  passHash: string,
+  explicitAuthToken?: string
+): Promise<Uint8Array | null> {
+  if (!fileId || !passHash) return null;
+  const baseUrl = String((cfg && (cfg.cfUrl || cfg.url)) || DEFAULT_CF_WORKER).replace(/\/+$/, '');
+  const endpoint = `${baseUrl}/api/kv/file?user_id=${encodeURIComponent(userKeyStr)}&file_id=${encodeURIComponent(fileId)}`;
+  const headers: Record<string, string> = {};
+  const token = String((cfg && (cfg.cfToken || cfg.key)) || '');
+  if (token) headers['X-Sync-Secret'] = token;
+  const authTok = explicitAuthToken || (await computeVaultAuthToken(userKeyStr, passHash));
+  if (authTok) headers['X-Vault-Auth'] = authTok;
+
+  const res = await fetch(endpoint, { method: 'GET', headers });
+  if (!res.ok) return null;
+  const buf = await res.arrayBuffer();
+  return decryptBinaryFromCloud(buf, passHash);
+}
+
+export async function deleteKvCloudFile(fileId: string): Promise<void> {
+  if (!fileId || !runtime.currentUser) return;
+  const cfg = getCloudConfig();
+  const prov =
+    cfg.provider ||
+    (cfg.cfUrl ? 'cloudflare' : cfg.url && cfg.url.includes('supabase') ? 'supabase' : 'cloudflare');
+  if (prov !== 'cloudflare') return;
+
+  try {
+    const userK = getActiveUserKey();
+    if (!userK) return;
+    const baseUrl = String((cfg && (cfg.cfUrl || cfg.url)) || DEFAULT_CF_WORKER).replace(/\/+$/, '');
+    const headers: Record<string, string> = {};
+    const token = String((cfg && (cfg.cfToken || cfg.key)) || '');
+    if (token) headers['X-Sync-Secret'] = token;
+    const authTok = runtime.currentUser.passHash
+      ? await computeVaultAuthToken(userK, runtime.currentUser.passHash)
+      : '';
+    if (authTok) headers['X-Vault-Auth'] = authTok;
+    await fetch(
+      `${baseUrl}/api/kv/file?user_id=${encodeURIComponent(userK)}&file_id=${encodeURIComponent(fileId)}`,
+      { method: 'DELETE', headers }
+    );
+  } catch {}
+}
+
+export async function hydrateCloudDocsFromKv(
+  cfg: CloudConfig,
+  userKeyStr: string,
+  cloudDocs: VaultDoc[],
+  passHash: string,
+  explicitAuthToken?: string
+): Promise<VaultDoc[]> {
+  if (!Array.isArray(cloudDocs) || cloudDocs.length === 0) return [];
+  const localDocs = (await dbGetAllDocs(userKeyStr, passHash)) || [];
+  const localMap = new Map<string, VaultDoc>(localDocs.map((d) => [d.id, d]));
+
+  const out: VaultDoc[] = [];
+  for (const doc of cloudDocs) {
+    if (!doc) continue;
+    if (doc.fileDataUrl || doc.dataUrl || doc.fileBlob instanceof Blob || !doc.kvFileId) {
+      out.push(doc);
+      continue;
+    }
+
+    const localMatch = localMap.get(doc.id);
+    if (
+      localMatch &&
+      (localMatch.fileDataUrl || localMatch.fileBlob instanceof Blob) &&
+      (!doc.kvSyncedHash ||
+        localMatch.kvSyncedHash === doc.kvSyncedHash ||
+        getDocSizeBytes(localMatch) === getDocSizeBytes(doc))
+    ) {
+      out.push({
+        ...doc,
+        fileDataUrl: localMatch.fileDataUrl || null,
+        fileBlob: localMatch.fileBlob || null,
+        pdfThumbnail: localMatch.pdfThumbnail || doc.pdfThumbnail,
+        videoThumbnail: localMatch.videoThumbnail || doc.videoThumbnail,
+        localOnly: false,
+      });
+      continue;
+    }
+
+    try {
+      const rawBytes = await downloadKvCloudFile(
+        cfg,
+        userKeyStr,
+        doc.kvFileId,
+        passHash,
+        explicitAuthToken
+      );
+      if (rawBytes) {
+        const hydrated = await hydrateDocWithBytes(doc, rawBytes);
+        out.push(hydrated);
+        continue;
+      }
+    } catch (err) {
+      console.warn('Could not hydrate KV file:', doc.id, err);
+    }
+    out.push(doc);
+  }
+  return out;
 }
 
 export async function pushToCloudflare(
@@ -561,30 +731,64 @@ export async function syncVaultToCloud(
 
   const userK = getActiveUserKey()!;
   const allDocs = state.docs || [];
-  const { packedDocs, cloudTrash, cloudEligibleDocs } = buildCloudSyncPayload(allDocs, state.trash);
+  const prov =
+    cfg.provider ||
+    (cfg.cfUrl ? 'cloudflare' : cfg.url && cfg.url.includes('supabase') ? 'supabase' : 'cloudflare');
 
-  if (cloudEligibleDocs.length === 0 && allDocs.length > 0 && !opts.allowEmpty) {
-    runtime.isCloudSyncInProgress = false;
-    if (dot) dot.className = 'cloud-status-dot connected';
-    if (!isSilent) {
-      showToast('Large files are saved in your local vault (up to 12 MB auto-syncs to Cloudflare).');
-    }
-    return true;
-  }
-
-  const localSkippedCount = allDocs.length - packedDocs.length;
-
-  const payload = {
-    app: 'Keepsafe Vault',
-    version: 2,
-    user: runtime.currentUser,
-    docs: packedDocs,
-    trash: cloudTrash,
-    deletedIds: getDeletedDocIds(userK),
-    exportedAt: new Date().toISOString(),
-  };
+  let payloadDocs: VaultDoc[] = [];
+  let payloadTrash: VaultDoc[] = [];
+  let localSkippedCount = 0;
 
   try {
+    if (prov === 'cloudflare') {
+      const eligibleDocs = allDocs.filter((d) => getDocSizeBytes(d) <= MAX_KV_FILE_BYTES);
+      const eligibleTrash = (state.trash || []).filter(
+        (d) => getDocSizeBytes(d) <= MAX_KV_FILE_BYTES
+      );
+      localSkippedCount = allDocs.length - eligibleDocs.length;
+
+      for (const doc of [...eligibleDocs, ...eligibleTrash]) {
+        await uploadKvCloudFile(cfg, userK, doc, runtime.currentUser.passHash);
+      }
+
+      payloadDocs = buildKvManifestDocs(eligibleDocs);
+      payloadTrash = buildKvManifestDocs(eligibleTrash);
+
+      if (eligibleDocs.length === 0 && allDocs.length > 0 && !opts.allowEmpty) {
+        runtime.isCloudSyncInProgress = false;
+        if (dot) dot.className = 'cloud-status-dot connected';
+        if (!isSilent) {
+          showToast(
+            'Large >20 MB files are kept in your local vault (up to 20 MB per file syncs to Cloudflare KV, 1 GB total).'
+          );
+        }
+        return true;
+      }
+    } else {
+      const packed = buildCloudSyncPayload(allDocs, state.trash);
+      if (packed.cloudEligibleDocs.length === 0 && allDocs.length > 0 && !opts.allowEmpty) {
+        runtime.isCloudSyncInProgress = false;
+        if (dot) dot.className = 'cloud-status-dot connected';
+        if (!isSilent) {
+          showToast('Large files are saved in your local vault.');
+        }
+        return true;
+      }
+      payloadDocs = packed.packedDocs;
+      payloadTrash = packed.cloudTrash;
+      localSkippedCount = allDocs.length - payloadDocs.length;
+    }
+
+    const payload = {
+      app: 'Keepsafe Vault',
+      version: prov === 'cloudflare' ? 3 : 2,
+      user: runtime.currentUser,
+      docs: payloadDocs,
+      trash: payloadTrash,
+      deletedIds: getDeletedDocIds(userK),
+      exportedAt: new Date().toISOString(),
+    };
+
     const encrypted = await encryptVaultPayload(payload, runtime.currentUser.passHash);
     const serializedPayload = JSON.stringify({
       user_id: userK,
@@ -593,20 +797,14 @@ export async function syncVaultToCloud(
     });
 
     if (serializedPayload.length > 20 * 1024 * 1024) {
-      console.warn('Vault size exceeds 20MB Cloudflare limit:', serializedPayload.length);
+      console.warn('Vault manifest exceeds 20MB Cloudflare limit:', serializedPayload.length);
       if (dot) dot.className = 'cloud-status-dot warn';
       if (!isSilent) {
-        showToast(
-          'Cloud-eligible vault exceeds 20MB limit. Large files remain safely in your local vault.',
-          true
-        );
+        showToast('Cloud manifest exceeds 20MB limit.', true);
       }
       return false;
     }
 
-    const prov =
-      cfg.provider ||
-      (cfg.cfUrl ? 'cloudflare' : cfg.url && cfg.url.includes('supabase') ? 'supabase' : 'cloudflare');
     if (prov === 'cloudflare') {
       await pushToCloudflare(cfg, userK, encrypted);
     } else {
@@ -617,7 +815,7 @@ export async function syncVaultToCloud(
     updateCloudStatusUI();
     if (!isSilent) {
       const extra =
-        localSkippedCount > 0 ? ` (${localSkippedCount} large local file(s) kept on this device)` : '';
+        localSkippedCount > 0 ? ` (${localSkippedCount} large >20 MB file(s) kept on device)` : '';
       showToast('Cloud sync complete!' + extra);
     }
     return true;
@@ -710,13 +908,17 @@ export async function pullFromCloudManual(): Promise<void> {
     }
     const decrypted = await decryptVaultPayload(encrypted, runtime.currentUser.passHash);
     if (Array.isArray(decrypted.docs)) {
+      const hydrated =
+        prov === 'cloudflare'
+          ? await hydrateCloudDocsFromKv(cfg, userK, decrypted.docs, runtime.currentUser.passHash)
+          : decrypted.docs;
       await reconcileWithCloudDocs(
         userK,
-        decrypted.docs,
+        hydrated,
         false,
         Array.isArray(decrypted.deletedIds) ? decrypted.deletedIds : []
       );
-      showToast('Merged ' + decrypted.docs.length + ' cloud document(s) safely!');
+      showToast('Merged ' + hydrated.length + ' cloud document(s) safely!');
       if (runtime.vaultHasPendingLocalChanges) {
         void syncVaultToCloud(true, { force: true });
       }
@@ -746,8 +948,14 @@ export async function recoverCloudBackupSnapshot(): Promise<void> {
       showToast('Backup snapshot contains 0 documents.', true);
       return;
     }
+    const hydratedDocs = await hydrateCloudDocsFromKv(
+      cfg,
+      userK,
+      docs,
+      runtime.currentUser.passHash
+    );
     const beforeCount = state.docs.length;
-    await reconcileWithCloudDocs(userK, docs, false, []);
+    await reconcileWithCloudDocs(userK, hydratedDocs, false, []);
     const restoredDiff = Math.max(0, state.docs.length - beforeCount);
     showToast(
       restoredDiff > 0
@@ -958,7 +1166,11 @@ export async function executeCloudRecovery(): Promise<void> {
     saveCloudConfig(cfg);
 
     if (Array.isArray(decrypted.docs)) {
-      for (const doc of decrypted.docs) {
+      const hydrated =
+        prov === 'cloudflare'
+          ? await hydrateCloudDocsFromKv(cfg, userK, decrypted.docs, hash, authToken)
+          : decrypted.docs;
+      for (const doc of hydrated) {
         doc.userKey = userK;
         await dbPutDoc(doc, hash);
       }
@@ -1005,7 +1217,7 @@ export async function checkAndAutoSyncOnOpen(): Promise<void> {
       const cloudDocs = Array.isArray(decrypted.docs) ? decrypted.docs : [];
       const cloudDocIds = new Set(cloudDocs.map((d: VaultDoc) => d.id));
       const cloudEligibleLocal = localDocs.filter(
-        (d) => !(d.fileBlob instanceof Blob) && !d.localOnly
+        (d) => !d.localOnly && getDocSizeBytes(d) <= MAX_KV_FILE_BYTES
       );
       const hasMismatch =
         cloudEligibleLocal.length !== cloudDocs.length ||
@@ -1021,15 +1233,19 @@ export async function checkAndAutoSyncOnOpen(): Promise<void> {
         cloudDocs.length > 0 &&
         (cloudTime > localTime || localDocs.length === 0 || hasMismatch)
       ) {
+        const hydratedCloud =
+          prov === 'cloudflare'
+            ? await hydrateCloudDocsFromKv(cfg, userK, cloudDocs, runtime.currentUser.passHash)
+            : cloudDocs;
         await reconcileWithCloudDocs(
           userK,
-          cloudDocs,
+          hydratedCloud,
           false,
           Array.isArray(decrypted.deletedIds) ? decrypted.deletedIds : []
         );
         localStorage.setItem(LS_LAST_SYNC, new Date(cloudTime || Date.now()).toISOString());
         showToast(
-          'Synced from Cloud (' + cloudDocs.length + ' ' + (cloudDocs.length === 1 ? 'file' : 'files') + ')'
+          'Synced from Cloud (' + hydratedCloud.length + ' ' + (hydratedCloud.length === 1 ? 'file' : 'files') + ')'
         );
         if (runtime.vaultHasPendingLocalChanges) {
           void syncVaultToCloud(true, { force: true });

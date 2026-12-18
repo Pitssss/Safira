@@ -1,6 +1,6 @@
 /* Safira QR Share Receiver & Sender Module */
 import { syncVaultToCloud } from './cloud';
-import { INLINE_DATAURL_MAX_BYTES } from './icons';
+import { INLINE_DATAURL_MAX_BYTES, MAX_KV_FILE_BYTES } from './icons';
 import { getActiveUserKey, runtime, setBodyModalLock, showToast, state as vaultState, userKey } from './state';
 import { dbPutDoc, getDocMediaUrl, saveDocs } from './storage';
 import { getActiveDoc, render } from './vault-ui';
@@ -1071,10 +1071,11 @@ export function initQrShareModule(): void {
       const resolvedMime = inferMimeFromName(entry.meta.name, entry.meta.mimeType || entry.blob.type);
       const typedBlob = entry.blob.type === resolvedMime ? entry.blob : new Blob([entry.blob], { type: resolvedMime });
       const inlineMax = INLINE_DATAURL_MAX_BYTES;
-      const isLarge = typedBlob.size > inlineMax;
+      const isLargeBlob = typedBlob.size > inlineMax;
+      const isBeyondKvLimit = typedBlob.size > MAX_KV_FILE_BYTES;
 
       let dataUrl = null;
-      if (!isLarge) {
+      if (!isLargeBlob) {
         dataUrl = await new Promise((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () => resolve(reader.result);
@@ -1094,8 +1095,8 @@ export function initQrShareModule(): void {
         expiry: '',
         notes: 'Received via QR Share',
         fileDataUrl: dataUrl,
-        fileBlob: isLarge ? typedBlob : null,
-        localOnly: isLarge,
+        fileBlob: isLargeBlob ? typedBlob : null,
+        localOnly: isBeyondKvLimit,
         fileName: entry.meta.name,
         fileType: resolvedMime,
         fileSize: entry.meta.size || entry.blob.size,
@@ -1110,7 +1111,7 @@ export function initQrShareModule(): void {
       await saveDocs();
       render();
 
-      if (!isLarge) void syncVaultToCloud(true);
+      if (!isBeyondKvLimit) void syncVaultToCloud(true);
 
       btn.textContent = '✓ Added';
       showToast(`Added "${entry.meta.name}" to your Safira files!`);
