@@ -52,6 +52,7 @@ interface SessionRoom {
   relayMode: boolean;
   lastActivity: number;
   cleanupTimer?: NodeJS.Timeout | null;
+  senderCleanupTimer?: NodeJS.Timeout | null;
   relayFiles: Map<string, RelayFileEntry>;
 }
 
@@ -119,6 +120,10 @@ function cleanupSession(sessionId: string) {
   if (room.cleanupTimer) {
     clearTimeout(room.cleanupTimer);
     room.cleanupTimer = null;
+  }
+  if (room.senderCleanupTimer) {
+    clearTimeout(room.senderCleanupTimer);
+    room.senderCleanupTimer = null;
   }
   for (const entry of room.relayFiles.values()) {
     deleteRelayFile(entry);
@@ -301,8 +306,9 @@ app.post('/api/relay/:sessionId/upload', httpRateLimit(30, 60_000), (req, res) =
 
   room.lastActivity = Date.now();
 
-  req.on('data', (chunk: Buffer) => {
+      req.on('data', (chunk: Buffer) => {
     if (aborted) return;
+    room.lastActivity = Date.now();
     receivedBytes += chunk.length;
     if (receivedBytes > MAX_RELAY_SIZE) {
       aborted = true;
@@ -505,6 +511,7 @@ wss.on('connection', (ws, req) => {
         relayMode: false,
         lastActivity: Date.now(),
         cleanupTimer: null,
+        senderCleanupTimer: null,
         relayFiles: new Map(),
       });
 
@@ -526,6 +533,11 @@ wss.on('connection', (ws, req) => {
         return;
       }
 
+      if (room.senderCleanupTimer) {
+        clearTimeout(room.senderCleanupTimer);
+        room.senderCleanupTimer = null;
+      }
+
       if (room.sender && room.sender !== ws && room.sender.readyState === WebSocket.OPEN) {
         try { room.sender.close(); } catch {}
       }
@@ -539,6 +551,7 @@ wss.on('connection', (ws, req) => {
       sendJson(ws, { type: 'joined-session', sessionId, direction: room.direction, receiverDevice: room.receiverDevice });
       if (room.accepted) {
         sendJson(ws, { type: 'sender-accepted', direction: room.direction });
+        sendJson(room.receiver, { type: 'sender-reconnected', deviceName });
       } else {
         sendJson(room.receiver, { type: 'sender-joined', deviceName });
       }
@@ -604,9 +617,18 @@ wss.on('connection', (ws, req) => {
         }
       }, 15_000);
     } else if (role === 'sender' && room.sender === ws) {
-      room.sender = null;
-      room.senderDevice = null;
-      sendJson(room.receiver, { type: 'sender-left' });
+      // Allow a 45-second grace period for mobile OS photo pickers, lockscreens, or WS blips during transfers
+      if (room.senderCleanupTimer) clearTimeout(room.senderCleanupTimer);
+      room.senderCleanupTimer = setTimeout(() => {
+        const current = sessions.get(sid);
+        if (current && current.sender === ws) {
+          if (Date.now() - current.lastActivity < 40_000) return;
+          current.sender = null;
+          current.senderDevice = null;
+          current.senderCleanupTimer = null;
+          sendJson(current.receiver, { type: 'sender-left' });
+        }
+      }, 45_000);
     }
   });
 });

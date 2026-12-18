@@ -938,8 +938,16 @@
     }
 
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && isTransferring) {
-        acquireWakeLock();
+      if (document.visibilityState === 'visible') {
+        if (isTransferring) acquireWakeLock();
+        if (
+          !terminalClose &&
+          sessionId &&
+          (!ws || ws.readyState === WebSocket.CLOSED || ws.readyState === WebSocket.CLOSING)
+        ) {
+          reconnectAttempts = 0;
+          connectSignaling();
+        }
       }
     });
 
@@ -1112,15 +1120,20 @@
     }
 
     function scheduleReconnect() {
-      if (terminalClose || (dc && dc.readyState === 'open')) return;
+      if (terminalClose) return;
+      const transferHealthy = isTransferring || (dc && dc.readyState === 'open') || relayMode;
       if (reconnectAttempts >= 5) {
-        setStatus('Connection lost', 'bad');
-        showError('Could not connect to signaling server. The server may still be waking up.', true);
+        if (!transferHealthy) {
+          setStatus('Connection lost', 'bad');
+          showError('Could not connect to signaling server. The server may still be waking up.', true);
+        }
         return;
       }
       reconnectAttempts += 1;
       const delay = Math.min(6000, 1500 * reconnectAttempts);
-      setStatus(`Reconnecting to server (${reconnectAttempts}/5)...`, '');
+      if (!transferHealthy) {
+        setStatus(`Reconnecting to server (${reconnectAttempts}/5)...`, '');
+      }
       if (reconnectTimer) clearTimeout(reconnectTimer);
       reconnectTimer = setTimeout(() => connectSignaling(), delay);
     }
@@ -1158,7 +1171,9 @@
       ws.onopen = () => {
         reconnectAttempts = 0;
         hideError();
-        setStatus(sessionDirection === 'send' ? 'Waiting for host to send file...' : 'Waiting for receiver to accept...', '');
+        if (!isTransferring && (!dc || dc.readyState !== 'open') && !relayMode) {
+          setStatus(sessionDirection === 'send' ? 'Waiting for host to send file...' : 'Waiting for receiver to accept...', '');
+        }
         ws.send(JSON.stringify({ type: 'join-session', sessionId, deviceName }));
         pingTimer = setInterval(() => {
           if (ws && ws.readyState === WebSocket.OPEN) {
@@ -1247,7 +1262,6 @@
 
       ws.onclose = () => {
         stopHeartbeat();
-        if (dc && dc.readyState === 'open') return;
         if (!terminalClose) {
           scheduleReconnect();
         }

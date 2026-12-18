@@ -10,10 +10,12 @@ export function initQrShareModule(): void {
 }
 
   const LS_QR_SERVER = 'safira_qr_server_url_v1';
+  const LS_QR_SESSION_ID = 'safira_qr_session_id_v1';
 
   let sessionId = null;
   let ws = null;
   let pc = null;
+  let incomingDc: RTCDataChannel | null = null;
   let iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
   let incomingFiles = new Map(); // fileId -> { meta, chunks, receivedBytes, blob, blobUrl, row }
   let activeFileId = null;
@@ -25,11 +27,37 @@ export function initQrShareModule(): void {
   let modalOpen = false;
   let sessionExpired = false;
   let qrMode = 'receive'; // 'receive' | 'send'
+  let lastSessionDirection = null;
   let outgoingDoc = null;
   let outgoingBlob = null;
-  let outgoingDc = null;
+  let outgoingDc: RTCDataChannel | null = null;
   let outgoingRelayMode = false;
   let outgoingFallbackTimer = null;
+
+  function isP2pActive() {
+    return Boolean(
+      (incomingDc && incomingDc.readyState === 'open') ||
+        (outgoingDc && outgoingDc.readyState === 'open') ||
+        (pc &&
+          (pc.connectionState === 'connected' ||
+            pc.iceConnectionState === 'connected' ||
+            pc.iceConnectionState === 'completed'))
+    );
+  }
+
+  function getOrCreateSessionId(forceNew = false) {
+    if (!forceNew) {
+      const saved = (localStorage.getItem(LS_QR_SESSION_ID) || '').trim();
+      if (saved.length >= 10 && /^[A-Za-z0-9_-]+$/.test(saved)) {
+        return saved;
+      }
+    }
+    const next = generateSessionId(14);
+    try {
+      localStorage.setItem(LS_QR_SESSION_ID, next);
+    } catch {}
+    return next;
+  }
 
   function getDefaultServerUrl() {
     const saved = localStorage.getItem(LS_QR_SERVER);
@@ -295,6 +323,10 @@ export function initQrShareModule(): void {
       clearTimeout(outgoingFallbackTimer);
       outgoingFallbackTimer = null;
     }
+    if (incomingDc) {
+      try { incomingDc.close(); } catch {}
+      incomingDc = null;
+    }
     if (outgoingDc) {
       try { outgoingDc.close(); } catch {}
       outgoingDc = null;
@@ -407,7 +439,17 @@ export function initQrShareModule(): void {
         return;
       }
 
+      if (msg.type === 'sender-reconnected') {
+        if (!isTransferring) {
+          setStatus(isP2pActive() ? 'Connected (Direct P2P)' : 'Connected (Relay mode)', 'ok');
+        }
+        return;
+      }
+
       if (msg.type === 'sender-left') {
+        if (isP2pActive() || isTransferring) {
+          return;
+        }
         setStatus('Sender disconnected. Ready for next scan.', '');
         isTransferring = false;
         releaseWakeLock();
@@ -433,9 +475,23 @@ export function initQrShareModule(): void {
     ws.onerror = () => {};
   }
 
-  async function startSession() {
+  async function startSession(forceNew = false) {
+    const existingFrameImg = document.querySelector('#qr-svg-frame img');
+    if (
+      !forceNew &&
+      qrMode === 'receive' &&
+      lastSessionDirection === 'receive' &&
+      !sessionExpired &&
+      ws &&
+      ws.readyState === WebSocket.OPEN &&
+      existingFrameImg
+    ) {
+      return;
+    }
+
     cleanupConnections();
     sessionExpired = false;
+    lastSessionDirection = qrMode;
     setRelayBadge(false);
     const banner = document.getElementById('qr-accept-banner');
     if (banner) banner.classList.remove('show');
@@ -447,7 +503,7 @@ export function initQrShareModule(): void {
     }
 
     const baseUrl = getDefaultServerUrl();
-    sessionId = generateSessionId(14);
+    sessionId = getOrCreateSessionId(forceNew);
     setServerPill('Connecting...', 'warn');
     setStatus('Connecting to signaling...', '');
 
@@ -734,6 +790,7 @@ export function initQrShareModule(): void {
     pc.ondatachannel = (event) => {
       const dc = event.channel;
       dc.binaryType = 'arraybuffer';
+      incomingDc = dc;
 
       dc.onopen = () => {
         setStatus('Connected (Direct P2P)', 'ok');
@@ -755,6 +812,7 @@ export function initQrShareModule(): void {
       };
 
       dc.onclose = () => {
+        if (incomingDc === dc) incomingDc = null;
         if (isTransferring) {
           setStatus('Connection lost', 'bad');
           isTransferring = false;
@@ -1040,7 +1098,7 @@ export function initQrShareModule(): void {
     configureModalModeUI();
     document.getElementById('qr-share-overlay').classList.add('show');
     setBodyModalLock(true);
-    startSession();
+    void startSession(false);
   };
 
   export const openQrSendModal = async function (docId) {
@@ -1062,7 +1120,7 @@ export function initQrShareModule(): void {
     configureModalModeUI();
     document.getElementById('qr-share-overlay').classList.add('show');
     setBodyModalLock(true);
-    startSession();
+    void startSession(false);
   };
 
   export const closeQrShareModal = function () {
@@ -1070,7 +1128,9 @@ export function initQrShareModule(): void {
     const ov = document.getElementById('qr-share-overlay');
     if (ov) ov.classList.remove('show');
     setBodyModalLock(false);
-    cleanupConnections();
+    if (!isTransferring && !isP2pActive()) {
+      cleanupConnections();
+    }
   };
 
   export const toggleQrServerSettings = function () {
@@ -1087,7 +1147,7 @@ export function initQrShareModule(): void {
   };
 
   export const refreshQrSession = function () {
-    startSession();
+    void startSession(true);
   };
 
   export const applyQrServerUrl = function () {
