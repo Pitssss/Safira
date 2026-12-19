@@ -15,6 +15,8 @@ interface StoredVaultRecord {
   auth_hash?: string | null;
   encrypted_data?: unknown;
   updated_at?: string | null;
+  rev?: number;
+  doc_count?: number;
 }
 
 const memoryCache = new Map<string, StoredVaultRecord | string>();
@@ -97,8 +99,10 @@ export default {
             kv_bound: hasKV,
             r2_bound: hasR2,
             kv_per_file: true,
+            kv_chunked: true,
+            kv_chunk_bytes: 12 * 1024 * 1024,
             kv_quota_bytes: 1024 * 1024 * 1024,
-            max_kv_file_bytes: 20 * 1024 * 1024,
+            max_kv_file_bytes: 100 * 1024 * 1024,
             auth_enforced: true,
             storage_type: hasKV
               ? hasR2
@@ -153,6 +157,105 @@ export default {
             user_id: userId,
             encrypted_data: parsed.encrypted_data || parsed,
             updated_at: parsed.updated_at || null,
+            rev: Number(parsed.rev || 0),
+            doc_count: Number(parsed.doc_count || 0),
+          }),
+          {
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          }
+        );
+      }
+
+      // Multi-snapshot Vault Backup Lookup API (high-water-mark + 3 rolling slots)
+      if (url.pathname === '/api/vault/backups' && request.method === 'GET') {
+        const userId = url.searchParams.get('user_id');
+        if (!userId) {
+          return new Response(JSON.stringify({ error: 'Missing user_id parameter' }), {
+            status: 400,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+        const rawAccount = env.VAULT_KV
+          ? await env.VAULT_KV.get('vault:' + userId)
+          : memoryCache.get(userId) || null;
+        if (rawAccount) {
+          const authCheck = await authorizeUserRecord(rawAccount, vaultAuth, vaultAuthPrev);
+          if (!authCheck.allowed) {
+            return new Response(
+              JSON.stringify({ error: 'Unauthorized: invalid vault auth credentials.' }),
+              {
+                status: 401,
+                headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+              }
+            );
+          }
+        }
+        const candidates: Array<{ source: string; raw: string | StoredVaultRecord | null }> = [];
+        if (env.VAULT_KV) {
+          candidates.push({
+            source: 'high_water',
+            raw: await env.VAULT_KV.get('vault_backup:' + userId),
+          });
+          for (let slot = 0; slot < 3; slot++) {
+            candidates.push({
+              source: `slot_${slot}`,
+              raw: await env.VAULT_KV.get(`vault_snap:${userId}:${slot}`),
+            });
+          }
+        } else {
+          candidates.push({
+            source: 'memory_backup',
+            raw: memoryCache.get('backup:' + userId) || null,
+          });
+        }
+
+        const seen = new Set<string>();
+        const snapshots: Array<{
+          encrypted_data: unknown;
+          updated_at: string | null;
+          rev: number;
+          doc_count: number;
+          source: string;
+        }> = [];
+        let sawUnauthorized = false;
+        for (const item of candidates) {
+          if (!item.raw) continue;
+          const snapAuth = await authorizeUserRecord(item.raw, vaultAuth, vaultAuthPrev);
+          if (!snapAuth.allowed) {
+            sawUnauthorized = true;
+            continue;
+          }
+          const parsed = snapAuth.parsed || {};
+          const enc = parsed.encrypted_data || parsed;
+          if (!enc) continue;
+          const rev = Number(parsed.rev || 0);
+          const updatedAt = parsed.updated_at || null;
+          const dedupKey = `${rev}:${updatedAt || ''}`;
+          if (seen.has(dedupKey)) continue;
+          seen.add(dedupKey);
+          snapshots.push({
+            encrypted_data: enc,
+            updated_at: updatedAt,
+            rev,
+            doc_count: Number(parsed.doc_count || 0),
+            source: item.source,
+          });
+        }
+        if (snapshots.length === 0 && sawUnauthorized && !rawAccount) {
+          return new Response(
+            JSON.stringify({ error: 'Unauthorized: invalid vault auth credentials.' }),
+            {
+              status: 401,
+              headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+            }
+          );
+        }
+        snapshots.sort((a, b) => b.rev - a.rev || String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
+        return new Response(
+          JSON.stringify({
+            found: snapshots.length > 0,
+            user_id: userId,
+            snapshots,
           }),
           {
             headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -306,6 +409,15 @@ export default {
         }
 
         if (request.method === 'DELETE') {
+          if (!rawAccount) {
+            return new Response(
+              JSON.stringify({ error: 'Unauthorized: account record not found.' }),
+              {
+                status: 401,
+                headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+              }
+            );
+          }
           if (env.VAULT_KV) {
             await env.VAULT_KV.delete(kvKey);
           } else {
@@ -372,6 +484,8 @@ export default {
           const parsed = authCheck.parsed;
           let encryptedData: unknown = null;
           let updatedAt: string | null = null;
+          const rev = Number((parsed && parsed.rev) || 0);
+          const docCount = Number((parsed && parsed.doc_count) || 0);
           if (parsed && typeof parsed === 'object' && parsed.encrypted_data) {
             encryptedData = parsed.encrypted_data;
             updatedAt = parsed.updated_at || null;
@@ -394,6 +508,8 @@ export default {
               user_id: userId,
               encrypted_data: encryptedData,
               updated_at: updatedAt,
+              rev,
+              doc_count: docCount,
             }),
             {
               headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -420,8 +536,11 @@ export default {
               user_id?: string;
               encrypted_data?: unknown;
               updated_at?: string;
+              base_rev?: number;
+              doc_count?: number;
+              allow_shrink?: boolean;
             };
-            const { user_id, encrypted_data, updated_at } = body;
+            const { user_id, encrypted_data, updated_at, base_rev, doc_count, allow_shrink } = body;
 
             if (!user_id || !encrypted_data) {
               return new Response(JSON.stringify({ error: 'Missing user_id or encrypted_data' }), {
@@ -449,22 +568,61 @@ export default {
               }
             }
 
+            let existingObj: StoredVaultRecord | null = null;
             let existingAuthHash: string | null = null;
             if (existingRaw) {
               try {
-                const exObj = (typeof existingRaw === 'string'
+                existingObj = (typeof existingRaw === 'string'
                   ? JSON.parse(existingRaw)
                   : existingRaw) as StoredVaultRecord;
-                if (exObj && exObj.auth_hash) existingAuthHash = exObj.auth_hash;
+                if (existingObj && existingObj.auth_hash) existingAuthHash = existingObj.auth_hash;
               } catch {}
             }
+            const existingRev = Number((existingObj && existingObj.rev) || 0);
+            const existingDocCount = Number((existingObj && existingObj.doc_count) || 0);
+
+            if (existingRaw && typeof base_rev === 'number' && existingRev > base_rev) {
+              return new Response(
+                JSON.stringify({
+                  error: 'Cloud vault has newer changes from another session.',
+                  code: 'REV_CONFLICT',
+                  server_rev: existingRev,
+                  server_doc_count: existingDocCount,
+                  updated_at: (existingObj && existingObj.updated_at) || null,
+                }),
+                {
+                  status: 409,
+                  headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+                }
+              );
+            }
+
+            if (existingDocCount > 0 && typeof doc_count === 'number' && doc_count === 0 && !allow_shrink) {
+              return new Response(
+                JSON.stringify({
+                  error: 'Blocked accidental empty vault overwrite.',
+                  code: 'EMPTY_OVERWRITE_BLOCKED',
+                  server_rev: existingRev,
+                  server_doc_count: existingDocCount,
+                }),
+                {
+                  status: 409,
+                  headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+                }
+              );
+            }
+
             const nextAuthHash = vaultAuth ? await sha256Hex(vaultAuth) : existingAuthHash;
+            const nextRev = existingRev + 1;
+            const nextDocCount = typeof doc_count === 'number' ? doc_count : existingDocCount;
 
             const record: StoredVaultRecord = {
               user_id,
               auth_hash: nextAuthHash,
               encrypted_data,
               updated_at: updated_at || new Date().toISOString(),
+              rev: nextRev,
+              doc_count: nextDocCount,
             };
 
             const serialized = JSON.stringify(record);
@@ -484,9 +642,25 @@ export default {
               try {
                 try {
                   if (typeof existingRaw === 'string' && existingRaw.length > 0) {
-                    const hasBackup = await env.VAULT_KV.get('vault_backup:' + user_id);
-                    if (!hasBackup || existingRaw.length > serialized.length * 1.25) {
+                    const existingBackupRaw = await env.VAULT_KV.get('vault_backup:' + user_id);
+                    let backupDocCount = 0;
+                    if (existingBackupRaw) {
+                      try {
+                        const bObj = JSON.parse(existingBackupRaw) as StoredVaultRecord;
+                        backupDocCount = Number((bObj && bObj.doc_count) || 0);
+                      } catch {}
+                    }
+                    const shouldUpdateHighWater =
+                      !existingBackupRaw ||
+                      (existingDocCount > 0 && existingDocCount >= backupDocCount) ||
+                      (existingDocCount === 0 &&
+                        backupDocCount === 0 &&
+                        existingRaw.length >= existingBackupRaw.length);
+                    if (shouldUpdateHighWater) {
                       await env.VAULT_KV.put('vault_backup:' + user_id, existingRaw);
+                    }
+                    if (existingDocCount > 0 || existingRaw.length > 200) {
+                      await env.VAULT_KV.put(`vault_snap:${user_id}:${existingRev % 3}`, existingRaw);
                     }
                   }
                 } catch {}
@@ -502,6 +676,9 @@ export default {
                 );
               }
             } else {
+              if (existingRaw) {
+                memoryCache.set('backup:' + user_id, existingRaw);
+              }
               if (memoryCache.size >= MAX_MEMORY_CACHE_ITEMS) {
                 const firstKey = memoryCache.keys().next().value;
                 if (firstKey !== undefined) memoryCache.delete(firstKey);
@@ -517,6 +694,8 @@ export default {
                 r2_bound: !!env.VAULT_R2,
                 auth_protected: !!nextAuthHash,
                 updated_at: record.updated_at,
+                rev: nextRev,
+                doc_count: nextDocCount,
               }),
               {
                 headers: { ...corsHeaders, 'Content-Type': 'application/json' },

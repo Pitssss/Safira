@@ -133,6 +133,9 @@ export async function encryptDocForLocalDB(
   const uKey = doc.userKey || getActiveUserKey();
   if (!passHash || !uKey || !window.crypto || !crypto.subtle) return doc;
   if (doc.fileBlob instanceof Blob) return doc; // Keep native binary Blobs unencoded for zero-copy streaming
+  if (doc._encPayload && !doc.fileDataUrl && !doc.dataUrl) {
+    return doc; // Never overwrite an intact encrypted payload with null if decryption previously failed
+  }
 
   try {
     const aesKey = await getLocalEncryptionKey(uKey, passHash);

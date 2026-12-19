@@ -4,6 +4,7 @@ import {
   closeCloudModal,
   closeGateRecoverModal,
   deleteKvCloudFile,
+  ensureDocHydrated,
   openCloudModal,
   openGateRecoverModal,
   syncR2LargeDoc,
@@ -837,15 +838,20 @@ export function editCurrentDoc(): void {
   editDoc(runtime.currentSelectedDocId || state.detailId || '');
 }
 
-export function downloadDoc(id: string): void {
+export async function downloadDoc(id: string): Promise<void> {
   const doc = getActiveDoc(id);
   if (!doc) {
     showToast('Select a document to download');
     return;
   }
-  const fileUrl = getDocMediaUrl(doc);
+  let fileUrl = getDocMediaUrl(doc);
+  if (!fileUrl && doc.kvStored && doc.kvFileId) {
+    showToast('Fetching file from Cloud...');
+    const hydrated = await ensureDocHydrated(doc);
+    fileUrl = getDocMediaUrl(hydrated);
+  }
   if (!fileUrl) {
-    showToast('No attached file for this document');
+    showToast('No attached file for this document', true);
     return;
   }
   const a = document.createElement('a');
@@ -858,7 +864,7 @@ export function downloadDoc(id: string): void {
 }
 
 export function downloadCurrentDoc(): void {
-  downloadDoc(runtime.currentSelectedDocId || state.detailId || '');
+  void downloadDoc(runtime.currentSelectedDocId || state.detailId || '');
 }
 
 export async function deleteDoc(id: string): Promise<void> {
@@ -874,7 +880,7 @@ export async function deleteDoc(id: string): Promise<void> {
     if (!confirm('Permanently delete "' + docName + '"? This action cannot be undone.')) return;
     state.trash = (state.trash || []).filter((d) => d.id !== docId);
     markDocIdsDeleted([docId]);
-    void deleteKvCloudFile(docId);
+    void deleteKvCloudFile(docId, doc.kvChunkCount || 1);
     await dbDeleteDoc(docId);
     revokeDocMediaUrls(docId);
     await saveTrash();
@@ -969,7 +975,7 @@ export async function emptyTrash(): Promise<void> {
   for (const item of state.trash) {
     if (item && item.id) {
       purgedIds.push(item.id);
-      void deleteKvCloudFile(item.id);
+      void deleteKvCloudFile(item.id, item.kvChunkCount || 1);
       if (item.fileBlob instanceof Blob) await dbDeleteDoc(item.id);
       revokeDocMediaUrls(item.id);
     }
@@ -1122,10 +1128,12 @@ export async function bulkDeleteSelected(): Promise<void> {
   const ids = Array.from(state.selectedIds);
   if (state.category === '__trash__') {
     if (!confirm(`Permanently delete ${ids.length} item(s) from Trash?`)) return;
+    const trashedById = new Map((state.trash || []).map((d) => [d.id, d]));
     state.trash = (state.trash || []).filter((d) => !state.selectedIds.has(d.id));
     markDocIdsDeleted(ids);
     for (const id of ids) {
-      void deleteKvCloudFile(id);
+      const target = trashedById.get(id);
+      void deleteKvCloudFile(id, (target && target.kvChunkCount) || 1);
       await dbDeleteDoc(id);
       revokeDocMediaUrls(id);
     }
@@ -1480,7 +1488,7 @@ export function render(): void {
               ? 'In Recycle Bin'
               : d.kvStored || (!d.localOnly && getDocSizeBytes(d) <= MAX_KV_FILE_BYTES)
                 ? 'Synced (KV)'
-                : 'Local Vault (>20 MB)') +
+                : 'Local Vault (>100 MB)') +
             '</span></td>' +
             '<td style="text-align:right; white-space:nowrap;">' +
             (isTrashView
@@ -1890,8 +1898,12 @@ export async function batchImportFiles(fileList: FileList | File[]): Promise<voi
       updatedAt: new Date().toISOString(),
       starred: false,
     };
+    const ok = await dbPutDoc(newDoc);
+    if (!ok) {
+      showToast(`Could not save "${file.name}" — browser storage may be full.`, true);
+      continue;
+    }
     state.docs.unshift(newDoc);
-    await dbPutDoc(newDoc);
     if (isBeyondKvLimit && runtime.isCloudR2Available) {
       syncR2LargeDoc(newDoc).catch(() => {});
     }
@@ -2111,6 +2123,21 @@ export function openDetail(id: string): void {
           <button class="btn btn-ghost" style="font-size:12px; padding:4px 10px;" onclick="openFullscreenPreview()">Open</button>
         </div>`;
     }
+  } else if (doc.kvStored && doc.kvFileId) {
+    if (dlBtn) dlBtn.style.display = 'inline-flex';
+    if (viewBtn) viewBtn.style.display = 'none';
+    fileBox.innerHTML = `<div style="padding:18px; text-align:center; color:var(--text-dim); font-size:13px;">Fetching encrypted file from Cloud...</div>`;
+    void ensureDocHydrated(doc).then((hydrated) => {
+      if (state.detailId !== id) return;
+      if (hydrated && getDocMediaUrl(hydrated)) {
+        openDetail(id);
+      } else {
+        const box = document.getElementById('detail-file');
+        if (box) {
+          box.innerHTML = `<div style="padding:18px; text-align:center; color:var(--bad); font-size:13px;">Could not download file from Cloud right now. Check your connection and try again.</div>`;
+        }
+      }
+    });
   } else {
     if (dlBtn) dlBtn.style.display = 'none';
     if (viewBtn) viewBtn.style.display = 'none';

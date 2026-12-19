@@ -177,6 +177,9 @@ function mergeDocVariant(primary: VaultDoc, secondary: VaultDoc): VaultDoc {
     merged.kvFileId = secondary.kvFileId;
     merged.kvStored = secondary.kvStored;
     merged.kvSyncedHash = secondary.kvSyncedHash;
+    merged.kvChunkCount = secondary.kvChunkCount;
+  } else if (merged.kvFileId && !merged.kvChunkCount && secondary.kvChunkCount) {
+    merged.kvChunkCount = secondary.kvChunkCount;
   }
   return merged;
 }
@@ -190,7 +193,8 @@ export async function reconcileWithCloudDocs(
   userK: string,
   cloudDocs: VaultDoc[],
   allowEmptyWipe = false,
-  cloudDeletedIds: string[] = []
+  cloudDeletedIds: string[] = [],
+  cloudTrash: VaultDoc[] = []
 ): Promise<boolean> {
   if (!Array.isArray(cloudDocs)) return false;
   const localDocs = (await dbGetAllDocs(userK)) || [];
@@ -214,8 +218,12 @@ export async function reconcileWithCloudDocs(
       await dbDeleteDoc(local.id);
       continue;
     }
-    mergedMap.set(local.id, local);
     const localSize = getDocSizeBytes(local);
+    if (local.localOnly && localSize <= MAX_KV_FILE_BYTES) {
+      local.localOnly = false;
+      runtime.vaultHasPendingLocalChanges = true;
+    }
+    mergedMap.set(local.id, local);
     if (!cloudDocIds.has(local.id) && !local.localOnly && localSize <= MAX_KV_FILE_BYTES) {
       runtime.vaultHasPendingLocalChanges = true;
     }
@@ -238,6 +246,25 @@ export async function reconcileWithCloudDocs(
       winner.userKey = userK;
       await dbPutDoc(winner);
       mergedMap.set(cloudDoc.id, winner);
+    }
+  }
+
+  // Union-merge cloudTrash into state.trash for items not deleted and not active
+  if (Array.isArray(cloudTrash) && cloudTrash.length > 0) {
+    if (!state.trash) state.trash = [];
+    let trashChanged = false;
+    for (const t of cloudTrash) {
+      if (!t || !t.id) continue;
+      if (deletedSet.has(t.id) || mergedMap.has(t.id) || trashSet.has(t.id)) continue;
+      state.trash.push({ ...t, userKey: '__trash__' + userK });
+      trashSet.add(t.id);
+      trashChanged = true;
+    }
+    if (trashChanged) {
+      state.trash.sort((a, b) =>
+        String(b.trashedAt || '').localeCompare(String(a.trashedAt || ''))
+      );
+      await saveTrash();
     }
   }
 
@@ -309,18 +336,20 @@ export function buildCloudSyncPayload(allDocsList: VaultDoc[], trashList: VaultD
 }
 
 export function buildKvManifestDocs(docsList: VaultDoc[]): VaultDoc[] {
-  return (docsList || []).map((d) => {
-    if (d.kvStored && d.kvFileId) {
-      const stripped: VaultDoc = { ...d };
-      delete stripped.fileDataUrl;
-      delete stripped.dataUrl;
-      delete stripped.fileBlob;
-      delete stripped.pdfThumbnail;
-      delete stripped.videoThumbnail;
-      return stripped;
-    }
-    return d;
-  });
+  return (docsList || [])
+    .filter((d) => d && ((d.kvStored && d.kvFileId) || !(d.fileBlob instanceof Blob)))
+    .map((d) => {
+      if (d.kvStored && d.kvFileId) {
+        const stripped: VaultDoc = { ...d };
+        delete stripped.fileDataUrl;
+        delete stripped.dataUrl;
+        delete stripped.fileBlob;
+        delete stripped.pdfThumbnail;
+        delete stripped.videoThumbnail;
+        return stripped;
+      }
+      return d;
+    });
 }
 
 export async function docToRawBytes(doc: VaultDoc): Promise<Uint8Array | null> {
@@ -350,11 +379,22 @@ export async function docToRawBytes(doc: VaultDoc): Promise<Uint8Array | null> {
   }
 }
 
-export async function hydrateDocWithBytes(doc: VaultDoc, rawBytes: Uint8Array): Promise<VaultDoc> {
-  const mime = doc.fileType || 'application/octet-stream';
-  const blob = new Blob([rawBytes as BlobPart], { type: mime });
+export async function hydrateDocWithBytes(
+  doc: VaultDoc,
+  rawBytesOrBlob: Uint8Array | Blob
+): Promise<VaultDoc> {
+  const mime =
+    doc.fileType ||
+    (rawBytesOrBlob instanceof Blob && rawBytesOrBlob.type) ||
+    'application/octet-stream';
+  const blob =
+    rawBytesOrBlob instanceof Blob
+      ? rawBytesOrBlob.type === mime
+        ? rawBytesOrBlob
+        : new Blob([rawBytesOrBlob], { type: mime })
+      : new Blob([rawBytesOrBlob as BlobPart], { type: mime });
   const out: VaultDoc = { ...doc };
-  if (rawBytes.byteLength > INLINE_DATAURL_MAX_BYTES) {
+  if (blob.size > INLINE_DATAURL_MAX_BYTES) {
     out.fileBlob = blob;
     out.fileDataUrl = null;
     out.localOnly = false;

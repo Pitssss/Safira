@@ -13,7 +13,8 @@ export const DB_NAME = 'KeepsafeVaultDB_v1';
 export const DB_VERSION = 1;
 export const DB_STORE = 'documents';
 export const INLINE_DATAURL_MAX_BYTES = 12 * 1024 * 1024;
-export const MAX_KV_FILE_BYTES = 20 * 1024 * 1024;
+export const KV_CHUNK_BYTES = 12 * 1024 * 1024;
+export const MAX_KV_FILE_BYTES = 100 * 1024 * 1024;
 export const VAULT_CLOUD_KV_QUOTA_BYTES = 1024 * 1024 * 1024;
 
 export const ICONS: Record<string, string> = {

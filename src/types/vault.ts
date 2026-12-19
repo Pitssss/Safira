@@ -58,6 +58,7 @@ export interface VaultDoc {
   r2Size?: number;
   kvFileId?: string;
   kvStored?: boolean;
+  kvChunkCount?: number;
   kvSyncedHash?: string;
   localOnly?: boolean;
   _encPayload?: EncryptedLocalPayload;

@@ -3,7 +3,7 @@ import {
   checkCloudflareAccountExists,
   hydrateCloudDocsFromKv,
   probeCloudR2Status,
-  pullFromCloudflare,
+  pullFromCloudflareWithMeta,
   pushToCloudflare,
   pushToSupabase,
   requestPersistentStorage,
@@ -32,9 +32,10 @@ import {
 } from './icons';
 import {
   getActiveUserKey,
+  getDeletedDocIds,
   getUsers,
-  renderAll,
   runtime,
+  saveDeletedDocIds,
   saveUsers,
   setBodyModalLock,
   showToast,
@@ -52,7 +53,6 @@ import {
   getDocSizeBytes,
   isCloudConfigured,
   loadDocs,
-  reconcileWithCloudDocs,
   saveTrash,
 } from './storage';
 
@@ -357,15 +357,15 @@ export async function handleLogin(): Promise<void> {
       const cloudCfg = getCloudConfig();
       const hash = await sha256(pass);
       const authToken = await computeVaultAuthToken(key, hash);
-      const resData = await pullFromCloudflare(cloudCfg, key, authToken);
+      const meta = await pullFromCloudflareWithMeta(cloudCfg, key, authToken);
 
-      if (!resData) {
+      if (!meta || !meta.encryptedData) {
         err.textContent = 'No account found with this name (local or cloud).';
         btn.classList.remove('loading');
         return;
       }
 
-      const rawEncrypted = resData.encrypted_data || resData;
+      const rawEncrypted = meta.encryptedData.encrypted_data || meta.encryptedData;
       let decrypted: any;
       try {
         decrypted = await decryptVaultPayload(rawEncrypted, hash);
@@ -385,11 +385,35 @@ export async function handleLogin(): Promise<void> {
       restoredUser.passHash = hash;
       restoredUser._key = key;
 
+      if (Array.isArray(restoredUser.folders)) {
+        try {
+          localStorage.setItem('keepsafe_folders_' + key, JSON.stringify(restoredUser.folders));
+        } catch {}
+      }
+      if (restoredUser.avatar) {
+        try {
+          localStorage.setItem('keepsafe_avatar_' + key, restoredUser.avatar);
+        } catch {}
+      }
+      if (restoredUser.avatarColor) {
+        try {
+          localStorage.setItem('keepsafe_avatar_color_' + key, restoredUser.avatarColor);
+        } catch {}
+      }
+
       users = getUsers();
       users[key] = restoredUser;
       saveUsers(users);
 
       runtime.currentUser = restoredUser;
+      if (Array.isArray(decrypted.deletedIds) && decrypted.deletedIds.length > 0) {
+        saveDeletedDocIds(key, decrypted.deletedIds);
+      }
+      if (Array.isArray(decrypted.trash) && decrypted.trash.length > 0) {
+        const hydratedTrash = await hydrateCloudDocsFromKv(cloudCfg, key, decrypted.trash, hash, authToken);
+        state.trash = hydratedTrash;
+        await saveTrash();
+      }
       if (Array.isArray(decrypted.docs)) {
         const hydrated = await hydrateCloudDocsFromKv(cloudCfg, key, decrypted.docs, hash, authToken);
         for (const doc of hydrated) {
@@ -397,12 +421,15 @@ export async function handleLogin(): Promise<void> {
           await dbPutDoc(doc, hash);
         }
       }
+      runtime.cloudVaultRev = meta.rev;
+      runtime.cloudSyncVerified = true;
+      localStorage.setItem(LS_LAST_SYNC, new Date(meta.updatedAt || Date.now()).toISOString());
       sessionStorage.setItem(LS_SESSION, key);
       if (remember) localStorage.setItem(LS_REMEMBER, key);
 
       btn.classList.remove('loading');
       err.textContent = '';
-      await enterApp();
+      await enterApp({ skipInitialPull: true });
       showToast(`Welcome back, ${name}! Vault synced from Cloud.`);
       return;
     } catch (cloudErr: any) {
@@ -420,10 +447,52 @@ export async function handleLogin(): Promise<void> {
     await new Promise((r) => setTimeout(r, 250));
 
     const hash = await sha256(pass);
+    let skipInitialPull = false;
     if (hash !== users[key].passHash) {
-      err.textContent = 'Incorrect password.';
-      btn.classList.remove('loading');
-      return;
+      // Check if password was updated on another device in Cloud KV
+      try {
+        const cloudCfg = getCloudConfig();
+        const authToken = await computeVaultAuthToken(key, hash);
+        const meta = await pullFromCloudflareWithMeta(cloudCfg, key, authToken);
+        if (meta && meta.encryptedData) {
+          const rawEnc = meta.encryptedData.encrypted_data || meta.encryptedData;
+          const dec = await decryptVaultPayload(rawEnc, hash);
+          users[key] = { ...(dec.user || users[key]), passHash: hash, _key: key };
+          if (Array.isArray(users[key].folders)) {
+            try {
+              localStorage.setItem('keepsafe_folders_' + key, JSON.stringify(users[key].folders));
+            } catch {}
+          }
+          saveUsers(users);
+          runtime.currentUser = users[key];
+          if (Array.isArray(dec.deletedIds) && dec.deletedIds.length > 0) {
+            saveDeletedDocIds(key, dec.deletedIds);
+          }
+          if (Array.isArray(dec.trash) && dec.trash.length > 0) {
+            state.trash = await hydrateCloudDocsFromKv(cloudCfg, key, dec.trash, hash, authToken);
+            await saveTrash();
+          }
+          if (Array.isArray(dec.docs)) {
+            const hydrated = await hydrateCloudDocsFromKv(cloudCfg, key, dec.docs, hash, authToken);
+            for (const doc of hydrated) {
+              doc.userKey = key;
+              await dbPutDoc(doc, hash);
+            }
+          }
+          runtime.cloudVaultRev = meta.rev;
+          runtime.cloudSyncVerified = true;
+          localStorage.setItem(LS_LAST_SYNC, new Date(meta.updatedAt || Date.now()).toISOString());
+          skipInitialPull = true;
+        } else {
+          err.textContent = 'Incorrect password.';
+          btn.classList.remove('loading');
+          return;
+        }
+      } catch {
+        err.textContent = 'Incorrect password.';
+        btn.classList.remove('loading');
+        return;
+      }
     }
 
     btn.classList.remove('loading');
@@ -441,52 +510,13 @@ export async function handleLogin(): Promise<void> {
     }
 
     await new Promise((r) => setTimeout(r, 250));
-    await enterApp();
+    await enterApp({ skipInitialPull });
     showToast('Welcome back, ' + runtime.currentUser.name + '!');
   } catch (loginErr: any) {
     console.error('Login error:', loginErr);
     btn.classList.remove('loading');
     err.textContent = 'Login error: ' + (loginErr.message || 'Please refresh and try again.');
     return;
-  }
-
-  // Safely union-merge cloud docs after login
-  try {
-    const cfg = getCloudConfig();
-    const activeKey = getActiveUserKey() || key;
-    const cloudData = await pullFromCloudflare(cfg, activeKey);
-    if (cloudData) {
-      const rawEnc = cloudData.encrypted_data || cloudData;
-      const dec = await decryptVaultPayload(rawEnc, runtime.currentUser!.passHash);
-      if (dec.user && dec.user.avatar) {
-        runtime.currentUser!.avatar = dec.user.avatar;
-        users[key].avatar = dec.user.avatar;
-        localStorage.setItem('keepsafe_avatar_' + key, dec.user.avatar);
-        saveUsers(users);
-        updateProfile();
-      }
-      if (Array.isArray(dec.trash) && dec.trash.length > 0 && state.trash.length === 0) {
-        state.trash = dec.trash;
-        await saveTrash();
-      }
-      if (Array.isArray(dec.docs) && dec.docs.length > 0) {
-        const hydrated = await hydrateCloudDocsFromKv(
-          cfg,
-          activeKey,
-          dec.docs,
-          runtime.currentUser!.passHash
-        );
-        await reconcileWithCloudDocs(
-          activeKey,
-          hydrated,
-          false,
-          Array.isArray(dec.deletedIds) ? dec.deletedIds : []
-        );
-        renderAll();
-      }
-    }
-  } catch (e) {
-    console.log('Background cloud refresh note:', e);
   }
 }
 
@@ -533,52 +563,100 @@ export async function handleForgotPasswordReset(): Promise<void> {
     const oldPassHash = users[key].passHash;
     const newHash = await sha256(p1);
     const localDocs = (await dbGetAllDocs(key, oldPassHash)) || [];
+    const mergedDocsMap = new Map<string, any>();
+    for (const d of localDocs) {
+      if (d && d.id) mergedDocsMap.set(d.id, d);
+    }
+
+    const cfg = getCloudConfig();
+    const prov =
+      cfg.provider ||
+      (cfg.cfUrl ? 'cloudflare' : cfg.url && cfg.url.includes('supabase') ? 'supabase' : 'cloudflare');
+    const trashList: any[] = (() => {
+      try {
+        return JSON.parse(localStorage.getItem('keepsafe_trash_' + key) || '[]');
+      } catch {
+        return [];
+      }
+    })();
+    const mergedTrashMap = new Map<string, any>();
+    for (const t of trashList) {
+      if (t && t.id) mergedTrashMap.set(t.id, t);
+    }
+
+    // Pull & merge existing Cloud docs with oldPassHash before re-encrypting under newHash
+    let prevAuth = '';
+    const nextAuth = await computeVaultAuthToken(key, newHash);
+    if (isCloudConfigured(cfg) && prov === 'cloudflare') {
+      try {
+        prevAuth = await computeVaultAuthToken(key, oldPassHash);
+        const existingMeta = await pullFromCloudflareWithMeta(cfg, key, prevAuth);
+        if (existingMeta && existingMeta.encryptedData) {
+          const rawEnc = existingMeta.encryptedData.encrypted_data || existingMeta.encryptedData;
+          const dec = await decryptVaultPayload(rawEnc, oldPassHash);
+          if (Array.isArray(dec.docs) && dec.docs.length > 0) {
+            const hydrated = await hydrateCloudDocsFromKv(cfg, key, dec.docs, oldPassHash, prevAuth);
+            for (const cd of hydrated) {
+              if (cd && cd.id && !mergedDocsMap.has(cd.id)) {
+                mergedDocsMap.set(cd.id, cd);
+              }
+            }
+          }
+          if (Array.isArray(dec.trash) && dec.trash.length > 0) {
+            const hydratedTrash = await hydrateCloudDocsFromKv(cfg, key, dec.trash, oldPassHash, prevAuth);
+            for (const ct of hydratedTrash) {
+              if (ct && ct.id && !mergedTrashMap.has(ct.id)) {
+                mergedTrashMap.set(ct.id, ct);
+              }
+            }
+          }
+        }
+      } catch (pullErr) {
+        console.warn('Password reset cloud merge notice:', pullErr);
+      }
+    }
+
+    const mergedDocs = Array.from(mergedDocsMap.values());
+    const mergedTrash = Array.from(mergedTrashMap.values());
 
     users[key].passHash = newHash;
     users[key].updatedAt = new Date().toISOString();
     saveUsers(users);
 
-    for (const d of localDocs) {
+    for (const d of mergedDocs) {
       d.userKey = key;
       await dbPutDoc(d, newHash);
     }
 
     try {
-      const cfg = getCloudConfig();
-      const trashList = (() => {
-        try {
-          return JSON.parse(localStorage.getItem('keepsafe_trash_' + key) || '[]');
-        } catch {
-          return [];
-        }
-      })();
-      const prov =
-        cfg.provider ||
-        (cfg.cfUrl ? 'cloudflare' : cfg.url && cfg.url.includes('supabase') ? 'supabase' : 'cloudflare');
       if (isCloudConfigured(cfg)) {
         if (prov === 'cloudflare') {
-          const nextAuth = await computeVaultAuthToken(key, newHash);
-          const prevAuth = await computeVaultAuthToken(key, oldPassHash);
-          const eligibleDocs = localDocs.filter((d) => getDocSizeBytes(d) <= MAX_KV_FILE_BYTES);
-          const eligibleTrash = trashList.filter((d: any) => getDocSizeBytes(d) <= MAX_KV_FILE_BYTES);
+          if (!prevAuth) prevAuth = await computeVaultAuthToken(key, oldPassHash);
+          const eligibleDocs = mergedDocs.filter((d) => getDocSizeBytes(d) <= MAX_KV_FILE_BYTES);
+          const eligibleTrash = mergedTrash.filter((d: any) => getDocSizeBytes(d) <= MAX_KV_FILE_BYTES);
           for (const d of [...eligibleDocs, ...eligibleTrash]) {
             await uploadKvCloudFile(cfg, key, d, newHash, nextAuth, prevAuth);
           }
           if (eligibleDocs.length > 0) {
+            const manifestDocs = buildKvManifestDocs(eligibleDocs);
             const payload = {
               app: 'Keepsafe Vault',
               version: 3,
               user: users[key],
-              docs: buildKvManifestDocs(eligibleDocs),
+              docs: manifestDocs,
               trash: buildKvManifestDocs(eligibleTrash),
+              deletedIds: getDeletedDocIds(key),
               exportedAt: new Date().toISOString(),
             };
             const encrypted = await encryptVaultPayload(payload, newHash);
-            await pushToCloudflare(cfg, key, encrypted, nextAuth, prevAuth);
+            await pushToCloudflare(cfg, key, encrypted, nextAuth, prevAuth, {
+              docCount: manifestDocs.length,
+              allowShrink: false,
+            });
             localStorage.setItem(LS_LAST_SYNC, new Date().toISOString());
           }
         } else {
-          const { packedDocs, cloudTrash } = buildCloudSyncPayload(localDocs, trashList);
+          const { packedDocs, cloudTrash } = buildCloudSyncPayload(mergedDocs, mergedTrash);
           if (packedDocs.length > 0) {
             const payload = {
               app: 'Keepsafe Vault',
@@ -586,6 +664,7 @@ export async function handleForgotPasswordReset(): Promise<void> {
               user: users[key],
               docs: packedDocs,
               trash: cloudTrash,
+              deletedIds: getDeletedDocIds(key),
               exportedAt: new Date().toISOString(),
             };
             const encrypted = await encryptVaultPayload(payload, newHash);
@@ -637,13 +716,32 @@ export async function handleReset(): Promise<void> {
   showToast('Vault reset complete.');
 }
 
-export function lockVault(): void {
+export async function lockVault(): Promise<void> {
   stopAutoLockTimer();
+  if (runtime.currentUser && (runtime.vaultHasPendingLocalChanges || runtime.isCloudSyncInProgress)) {
+    const cfg = getCloudConfig();
+    if (isCloudConfigured(cfg) && cfg.autosync !== false) {
+      showToast('Syncing vault before locking...');
+      try {
+        await Promise.race([
+          syncVaultToCloud(true),
+          new Promise((r) => setTimeout(r, 6000)),
+        ]);
+      } catch {}
+    }
+  }
   sessionStorage.removeItem(LS_SESSION);
   localStorage.removeItem(LS_REMEMBER);
   runtime.currentUser = null;
   runtime.isVaultHydrated = false;
   runtime.vaultHasPendingLocalChanges = false;
+  runtime.cloudVaultRev = null;
+  runtime.cloudSyncVerified = false;
+  runtime.currentSelectedDocId = null;
+  state.docs = [];
+  state.trash = [];
+  state.deletedIds = [];
+  state.detailId = null;
   if (state && state.selectedIds) state.selectedIds.clear();
   document.getElementById('app')?.classList.remove('ready');
   const ln = document.getElementById('login-name') as HTMLInputElement | null;
@@ -656,7 +754,7 @@ export function lockVault(): void {
   showToast('Vault locked. Logged out successfully.');
 }
 
-export async function enterApp(): Promise<void> {
+export async function enterApp(opts?: { skipInitialPull?: boolean }): Promise<void> {
   runtime.isVaultHydrated = false;
   runtime.vaultHasPendingLocalChanges = false;
   hideAllGates();
@@ -674,13 +772,15 @@ export async function enterApp(): Promise<void> {
     console.error('loadDocs warning:', e);
   }
   void requestPersistentStorage();
-  try {
-    await checkAndAutoSyncOnOpen();
-  } catch (e) {
-    console.warn('Auto-sync on open warning:', e);
-  } finally {
-    runtime.isVaultHydrated = true;
+  if (!opts?.skipInitialPull) {
+    runtime.cloudSyncVerified = false;
+    try {
+      await checkAndAutoSyncOnOpen();
+    } catch (e) {
+      console.warn('Auto-sync on open warning:', e);
+    }
   }
+  runtime.isVaultHydrated = true;
 }
 
 export function updateProfile(): void {
@@ -899,6 +999,24 @@ export async function saveProfileChanges(): Promise<void> {
 
   const oldKey = getActiveUserKey()!;
   const newKey = userKey(newName);
+  const users = getUsers();
+  const cloudCfg = getCloudConfig();
+
+  if (newKey !== oldKey) {
+    if (users[newKey]) {
+      errEl.textContent = 'That account name is already taken.';
+      btn.classList.remove('loading');
+      return;
+    }
+    try {
+      const takenInCloud = await checkCloudflareAccountExists(cloudCfg, newKey);
+      if (takenInCloud) {
+        errEl.textContent = 'That account name is already taken.';
+        btn.classList.remove('loading');
+        return;
+      }
+    } catch {}
+  }
 
   runtime.currentUser.name = newName;
   runtime.currentUser.email = newEmail;
@@ -907,23 +1025,67 @@ export async function saveProfileChanges(): Promise<void> {
   runtime.currentUser._key = newKey;
 
   if (runtime.currentUser.avatar) {
-    localStorage.setItem('keepsafe_avatar_' + oldKey, runtime.currentUser.avatar);
     localStorage.setItem('keepsafe_avatar_' + newKey, runtime.currentUser.avatar);
+    if (newKey !== oldKey) localStorage.removeItem('keepsafe_avatar_' + oldKey);
   } else {
     localStorage.removeItem('keepsafe_avatar_' + oldKey);
     localStorage.removeItem('keepsafe_avatar_' + newKey);
   }
 
   if (runtime.currentUser.avatarColor) {
-    localStorage.setItem('keepsafe_avatar_color_' + oldKey, runtime.currentUser.avatarColor);
     localStorage.setItem('keepsafe_avatar_color_' + newKey, runtime.currentUser.avatarColor);
+    if (newKey !== oldKey) localStorage.removeItem('keepsafe_avatar_color_' + oldKey);
   }
 
-  const users = getUsers();
-  users[newKey] = runtime.currentUser;
   if (newKey !== oldKey) {
-    users[oldKey] = runtime.currentUser;
+    // Migrate local IndexedDB docs, trash, folders, tombstones, and remember-me key
+    const oldDocs = (await dbGetAllDocs(oldKey, runtime.currentUser.passHash)) || [];
+    for (const doc of oldDocs) {
+      doc.userKey = newKey;
+      doc.kvStored = false;
+      doc.kvSyncedHash = undefined;
+      doc.kvChunkCount = undefined;
+      await dbPutDoc(doc, runtime.currentUser.passHash);
+    }
+    state.docs = (state.docs || []).map((doc) => ({
+      ...doc,
+      userKey: newKey,
+      kvStored: false,
+      kvSyncedHash: undefined,
+      kvChunkCount: undefined,
+    }));
+
+    const oldTrashIdb = (await dbGetAllDocs('__trash__' + oldKey, runtime.currentUser.passHash)) || [];
+    for (const t of oldTrashIdb) {
+      await dbPutDoc({ ...t, userKey: '__trash__' + newKey }, runtime.currentUser.passHash);
+    }
+    try {
+      const oldTrashLs = localStorage.getItem('keepsafe_trash_' + oldKey);
+      if (oldTrashLs) {
+        localStorage.setItem('keepsafe_trash_' + newKey, oldTrashLs);
+        localStorage.removeItem('keepsafe_trash_' + oldKey);
+      }
+      const oldFolders = localStorage.getItem('keepsafe_folders_' + oldKey);
+      if (oldFolders) {
+        localStorage.setItem('keepsafe_folders_' + newKey, oldFolders);
+        localStorage.removeItem('keepsafe_folders_' + oldKey);
+      }
+      const oldDeleted = localStorage.getItem('keepsafe_deleted_ids_' + oldKey);
+      if (oldDeleted) {
+        localStorage.setItem('keepsafe_deleted_ids_' + newKey, oldDeleted);
+        localStorage.removeItem('keepsafe_deleted_ids_' + oldKey);
+      }
+    } catch {}
+    if (localStorage.getItem(LS_REMEMBER) === oldKey) {
+      localStorage.setItem(LS_REMEMBER, newKey);
+    }
+    delete users[oldKey];
+    runtime.cloudVaultRev = 0;
+    runtime.cloudSyncVerified = true;
+    runtime.vaultHasPendingLocalChanges = true;
   }
+
+  users[newKey] = runtime.currentUser;
   saveUsers(users);
   sessionStorage.setItem(LS_SESSION, newKey);
 
@@ -932,9 +1094,8 @@ export async function saveProfileChanges(): Promise<void> {
   btn.classList.remove('loading');
   showToast('Profile updated!');
 
-  const cloudCfg = getCloudConfig();
-  if (isCloudConfigured(cloudCfg) && cloudCfg.autosync !== false) {
-    void syncVaultToCloud(true);
+  if (isCloudConfigured(cloudCfg) && (cloudCfg.autosync !== false || newKey !== oldKey)) {
+    void syncVaultToCloud(true, { force: newKey !== oldKey });
   }
 }
 
@@ -1169,15 +1330,15 @@ export function registerServiceWorker(): void {
   if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
     window.addEventListener('load', () => {
       navigator.serviceWorker
-        .register('./sw.js?v=9')
+        .register('./sw.js?v=10')
         .then((reg) => {
           reg.update().catch(() => {});
         })
         .catch(() => {});
     });
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!sessionStorage.getItem('safira_sw_v9_reloaded')) {
-        sessionStorage.setItem('safira_sw_v9_reloaded', '1');
+      if (!sessionStorage.getItem('safira_sw_v10_reloaded')) {
+        sessionStorage.setItem('safira_sw_v10_reloaded', '1');
         window.location.reload();
       }
     });

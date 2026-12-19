@@ -9,6 +9,7 @@ import {
 } from './crypto';
 import {
   DEFAULT_CF_WORKER,
+  KV_CHUNK_BYTES,
   LS_CLOUD_CONFIG,
   LS_LAST_SYNC,
   LS_REMEMBER,
@@ -20,11 +21,13 @@ import {
   getDeletedDocIds,
   getUsers,
   runtime,
+  saveDeletedDocIds,
   saveUsers,
   setBodyModalLock,
   showToast,
   state,
   uiHooks,
+  unmarkDocIdDeleted,
   userKey,
 } from './state';
 import {
@@ -35,12 +38,53 @@ import {
   docToRawBytes,
   getCloudConfig,
   getDocSizeBytes,
+  getUserFolders,
   hydrateDocWithBytes,
   isCloudConfigured,
   loadDocs,
   reconcileWithCloudDocs,
   saveCloudConfig,
+  saveTrash,
 } from './storage';
+
+export interface CloudVaultMeta {
+  encryptedData: any;
+  rev: number;
+  docCount: number;
+  updatedAt: string | null;
+}
+
+export type CloudPushResult =
+  | { ok: true; rev: number; conflict?: false }
+  | { ok: false; conflict: true; code: string; serverRev: number };
+
+async function fetchWithRetry(
+  url: string,
+  init: RequestInit = {},
+  attempts = 3,
+  timeoutMs = 45000
+): Promise<Response> {
+  let lastErr: unknown = null;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, { ...init, signal: controller.signal });
+      clearTimeout(timeoutId);
+      const shouldRetry = res.status === 429 || res.status >= 500;
+      if (!shouldRetry || attempt === attempts) {
+        return res;
+      }
+      await new Promise((r) => setTimeout(r, 600 * attempt));
+    } catch (err) {
+      clearTimeout(timeoutId);
+      lastErr = err;
+      if (attempt === attempts) throw err;
+      await new Promise((r) => setTimeout(r, 600 * attempt));
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('Network request failed');
+}
 
 export async function probeCloudR2Status(): Promise<void> {
   try {
@@ -108,7 +152,7 @@ export async function syncR2LargeDoc(doc: VaultDoc): Promise<boolean> {
   return false;
 }
 
-/* --- Per-File Encrypted Cloudflare KV Engine (1 GB Free Tier) --- */
+/* --- Per-File Encrypted Cloudflare KV Engine (Chunked up to 100 MB in 1 GB Free Tier) --- */
 export async function uploadKvCloudFile(
   cfg: CloudConfig,
   userKeyStr: string,
@@ -126,14 +170,7 @@ export async function uploadKvCloudFile(
     return true;
   }
 
-  const rawBytes = await docToRawBytes(doc);
-  if (!rawBytes || rawBytes.byteLength === 0 || rawBytes.byteLength > MAX_KV_FILE_BYTES) {
-    return false;
-  }
-
-  const encryptedBytes = await encryptBinaryForCloud(rawBytes, passHash);
   const baseUrl = String((cfg && (cfg.cfUrl || cfg.url)) || DEFAULT_CF_WORKER).replace(/\/+$/, '');
-  const endpoint = `${baseUrl}/api/kv/file?user_id=${encodeURIComponent(userKeyStr)}&file_id=${encodeURIComponent(doc.id)}`;
   const headers: Record<string, string> = { 'Content-Type': 'application/octet-stream' };
   const token = String((cfg && (cfg.cfToken || cfg.key)) || '');
   if (token) headers['X-Sync-Secret'] = token;
@@ -141,17 +178,63 @@ export async function uploadKvCloudFile(
   if (authTok) headers['X-Vault-Auth'] = authTok;
   if (prevAuthToken) headers['X-Vault-Auth-Prev'] = prevAuthToken;
 
-  const res = await fetch(endpoint, {
-    method: 'PUT',
-    headers,
-    body: encryptedBytes as BodyInit,
-  });
-  if (!res.ok) {
+  let chunkCount = 1;
+  try {
+    if (doc.fileBlob instanceof Blob) {
+      const totalBytes = doc.fileBlob.size;
+      if (totalBytes === 0 || totalBytes > MAX_KV_FILE_BYTES) return false;
+      if (totalBytes <= KV_CHUNK_BYTES) {
+        const plain = new Uint8Array(await doc.fileBlob.arrayBuffer());
+        const encryptedBytes = await encryptBinaryForCloud(plain, passHash);
+        const endpoint = `${baseUrl}/api/kv/file?user_id=${encodeURIComponent(userKeyStr)}&file_id=${encodeURIComponent(doc.id)}`;
+        const res = await fetchWithRetry(endpoint, { method: 'PUT', headers, body: encryptedBytes as BodyInit }, 3, 60000);
+        if (!res.ok) return false;
+        chunkCount = 1;
+      } else {
+        chunkCount = Math.ceil(totalBytes / KV_CHUNK_BYTES);
+        for (let i = 0; i < chunkCount; i++) {
+          const start = i * KV_CHUNK_BYTES;
+          const end = Math.min(totalBytes, start + KV_CHUNK_BYTES);
+          const sliceBytes = new Uint8Array(await doc.fileBlob.slice(start, end).arrayBuffer());
+          const encryptedBytes = await encryptBinaryForCloud(sliceBytes, passHash);
+          const partId = `${doc.id}.part${i}`;
+          const endpoint = `${baseUrl}/api/kv/file?user_id=${encodeURIComponent(userKeyStr)}&file_id=${encodeURIComponent(partId)}`;
+          const res = await fetchWithRetry(endpoint, { method: 'PUT', headers, body: encryptedBytes as BodyInit }, 3, 60000);
+          if (!res.ok) return false;
+        }
+      }
+    } else {
+      const rawBytes = await docToRawBytes(doc);
+      if (!rawBytes || rawBytes.byteLength === 0 || rawBytes.byteLength > MAX_KV_FILE_BYTES) {
+        return false;
+      }
+      if (rawBytes.byteLength <= KV_CHUNK_BYTES) {
+        const encryptedBytes = await encryptBinaryForCloud(rawBytes, passHash);
+        const endpoint = `${baseUrl}/api/kv/file?user_id=${encodeURIComponent(userKeyStr)}&file_id=${encodeURIComponent(doc.id)}`;
+        const res = await fetchWithRetry(endpoint, { method: 'PUT', headers, body: encryptedBytes as BodyInit }, 3, 60000);
+        if (!res.ok) return false;
+        chunkCount = 1;
+      } else {
+        chunkCount = Math.ceil(rawBytes.byteLength / KV_CHUNK_BYTES);
+        for (let i = 0; i < chunkCount; i++) {
+          const start = i * KV_CHUNK_BYTES;
+          const end = Math.min(rawBytes.byteLength, start + KV_CHUNK_BYTES);
+          const encryptedBytes = await encryptBinaryForCloud(rawBytes.slice(start, end), passHash);
+          const partId = `${doc.id}.part${i}`;
+          const endpoint = `${baseUrl}/api/kv/file?user_id=${encodeURIComponent(userKeyStr)}&file_id=${encodeURIComponent(partId)}`;
+          const res = await fetchWithRetry(endpoint, { method: 'PUT', headers, body: encryptedBytes as BodyInit }, 3, 60000);
+          if (!res.ok) return false;
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('KV file upload failed:', doc.id, err);
     return false;
   }
 
   doc.kvFileId = doc.id;
   doc.kvStored = true;
+  doc.kvChunkCount = chunkCount;
   doc.kvSyncedHash = sig;
   doc.localOnly = false;
   await dbPutDoc(doc, passHash);
@@ -163,24 +246,56 @@ export async function downloadKvCloudFile(
   userKeyStr: string,
   fileId: string,
   passHash: string,
-  explicitAuthToken?: string
-): Promise<Uint8Array | null> {
+  explicitAuthToken?: string,
+  chunkCount = 1
+): Promise<Blob | null> {
   if (!fileId || !passHash) return null;
   const baseUrl = String((cfg && (cfg.cfUrl || cfg.url)) || DEFAULT_CF_WORKER).replace(/\/+$/, '');
-  const endpoint = `${baseUrl}/api/kv/file?user_id=${encodeURIComponent(userKeyStr)}&file_id=${encodeURIComponent(fileId)}`;
   const headers: Record<string, string> = {};
   const token = String((cfg && (cfg.cfToken || cfg.key)) || '');
   if (token) headers['X-Sync-Secret'] = token;
   const authTok = explicitAuthToken || (await computeVaultAuthToken(userKeyStr, passHash));
   if (authTok) headers['X-Vault-Auth'] = authTok;
 
-  const res = await fetch(endpoint, { method: 'GET', headers });
-  if (!res.ok) return null;
-  const buf = await res.arrayBuffer();
-  return decryptBinaryFromCloud(buf, passHash);
+  const totalParts = Math.max(1, Number(chunkCount) || 1);
+  if (totalParts === 1) {
+    const endpoint = `${baseUrl}/api/kv/file?user_id=${encodeURIComponent(userKeyStr)}&file_id=${encodeURIComponent(fileId)}`;
+    const res = await fetchWithRetry(endpoint, { method: 'GET', headers }, 3, 45000);
+    if (!res.ok) return null;
+    const buf = await res.arrayBuffer();
+    const plainBytes = await decryptBinaryFromCloud(buf, passHash);
+    return new Blob([plainBytes as BlobPart]);
+  }
+
+  const parts: Array<Uint8Array | null> = new Array(totalParts).fill(null);
+  let nextIdx = 0;
+  let failed = false;
+  const workerCount = Math.min(2, totalParts);
+  const runWorker = async () => {
+    while (!failed && nextIdx < totalParts) {
+      const idx = nextIdx++;
+      const partId = `${fileId}.part${idx}`;
+      const endpoint = `${baseUrl}/api/kv/file?user_id=${encodeURIComponent(userKeyStr)}&file_id=${encodeURIComponent(partId)}`;
+      try {
+        const res = await fetchWithRetry(endpoint, { method: 'GET', headers }, 3, 45000);
+        if (!res.ok) {
+          failed = true;
+          return;
+        }
+        const buf = await res.arrayBuffer();
+        parts[idx] = await decryptBinaryFromCloud(buf, passHash);
+      } catch {
+        failed = true;
+        return;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+  if (failed || parts.some((p) => !p)) return null;
+  return new Blob(parts as BlobPart[]);
 }
 
-export async function deleteKvCloudFile(fileId: string): Promise<void> {
+export async function deleteKvCloudFile(fileId: string, chunkCount = 1): Promise<void> {
   if (!fileId || !runtime.currentUser) return;
   const cfg = getCloudConfig();
   const prov =
@@ -199,10 +314,22 @@ export async function deleteKvCloudFile(fileId: string): Promise<void> {
       ? await computeVaultAuthToken(userK, runtime.currentUser.passHash)
       : '';
     if (authTok) headers['X-Vault-Auth'] = authTok;
-    await fetch(
-      `${baseUrl}/api/kv/file?user_id=${encodeURIComponent(userK)}&file_id=${encodeURIComponent(fileId)}`,
-      { method: 'DELETE', headers }
-    );
+
+    const totalParts = Math.max(1, Number(chunkCount) || 1);
+    const keysToDelete: string[] = [fileId];
+    if (totalParts > 1) {
+      for (let i = 0; i < totalParts; i++) {
+        keysToDelete.push(`${fileId}.part${i}`);
+      }
+    }
+    for (const key of keysToDelete) {
+      try {
+        await fetch(
+          `${baseUrl}/api/kv/file?user_id=${encodeURIComponent(userK)}&file_id=${encodeURIComponent(key)}`,
+          { method: 'DELETE', headers }
+        );
+      } catch {}
+    }
   } catch {}
 }
 
@@ -217,11 +344,14 @@ export async function hydrateCloudDocsFromKv(
   const localDocs = (await dbGetAllDocs(userKeyStr, passHash)) || [];
   const localMap = new Map<string, VaultDoc>(localDocs.map((d) => [d.id, d]));
 
-  const out: VaultDoc[] = [];
-  for (const doc of cloudDocs) {
+  const out: VaultDoc[] = new Array(cloudDocs.length);
+  const toDownload: Array<{ idx: number; doc: VaultDoc }> = [];
+
+  for (let i = 0; i < cloudDocs.length; i++) {
+    const doc = cloudDocs[i];
     if (!doc) continue;
     if (doc.fileDataUrl || doc.dataUrl || doc.fileBlob instanceof Blob || !doc.kvFileId) {
-      out.push(doc);
+      out[i] = doc;
       continue;
     }
 
@@ -233,36 +363,79 @@ export async function hydrateCloudDocsFromKv(
         localMatch.kvSyncedHash === doc.kvSyncedHash ||
         getDocSizeBytes(localMatch) === getDocSizeBytes(doc))
     ) {
-      out.push({
+      out[i] = {
         ...doc,
         fileDataUrl: localMatch.fileDataUrl || null,
         fileBlob: localMatch.fileBlob || null,
         pdfThumbnail: localMatch.pdfThumbnail || doc.pdfThumbnail,
         videoThumbnail: localMatch.videoThumbnail || doc.videoThumbnail,
         localOnly: false,
-      });
+      };
       continue;
     }
 
-    try {
-      const rawBytes = await downloadKvCloudFile(
-        cfg,
-        userKeyStr,
-        doc.kvFileId,
-        passHash,
-        explicitAuthToken
-      );
-      if (rawBytes) {
-        const hydrated = await hydrateDocWithBytes(doc, rawBytes);
-        out.push(hydrated);
-        continue;
-      }
-    } catch (err) {
-      console.warn('Could not hydrate KV file:', doc.id, err);
-    }
-    out.push(doc);
+    toDownload.push({ idx: i, doc });
   }
-  return out;
+
+  let nextPtr = 0;
+  const concurrency = Math.min(2, toDownload.length);
+  const runWorker = async () => {
+    while (nextPtr < toDownload.length) {
+      const task = toDownload[nextPtr++];
+      try {
+        const blob = await downloadKvCloudFile(
+          cfg,
+          userKeyStr,
+          task.doc.kvFileId!,
+          passHash,
+          explicitAuthToken,
+          task.doc.kvChunkCount || 1
+        );
+        if (blob) {
+          out[task.idx] = await hydrateDocWithBytes(task.doc, blob);
+          continue;
+        }
+      } catch (err) {
+        console.warn('Could not hydrate KV file:', task.doc.id, err);
+      }
+      out[task.idx] = task.doc;
+    }
+  };
+  if (concurrency > 0) {
+    await Promise.all(Array.from({ length: concurrency }, () => runWorker()));
+  }
+  return out.filter(Boolean);
+}
+
+export async function ensureDocHydrated(doc: VaultDoc | null | undefined): Promise<VaultDoc | null> {
+  if (!doc) return null;
+  if (doc.fileDataUrl || doc.dataUrl || doc.fileBlob instanceof Blob) return doc;
+  if (!doc.kvStored || !doc.kvFileId || !runtime.currentUser) return doc;
+
+  try {
+    const cfg = getCloudConfig();
+    const userK = getActiveUserKey() || doc.userKey;
+    if (!userK) return doc;
+    const blob = await downloadKvCloudFile(
+      cfg,
+      userK,
+      doc.kvFileId,
+      runtime.currentUser.passHash,
+      undefined,
+      doc.kvChunkCount || 1
+    );
+    if (!blob) return doc;
+    const hydrated = await hydrateDocWithBytes(doc, blob);
+    doc.fileDataUrl = hydrated.fileDataUrl || null;
+    doc.fileBlob = hydrated.fileBlob || null;
+    doc.localOnly = false;
+    doc.userKey = userK;
+    await dbPutDoc(doc, runtime.currentUser.passHash);
+    return doc;
+  } catch (err) {
+    console.warn('On-demand hydration failed:', doc.id, err);
+    return doc;
+  }
 }
 
 export async function pushToCloudflare(
@@ -270,8 +443,9 @@ export async function pushToCloudflare(
   userKeyStr: string,
   encryptedData: unknown,
   explicitAuthToken?: string,
-  prevAuthToken?: string
-): Promise<boolean> {
+  prevAuthToken?: string,
+  meta?: { baseRev?: number | null; docCount?: number; allowShrink?: boolean }
+): Promise<CloudPushResult> {
   const baseUrl = String(cfg.cfUrl || cfg.url || DEFAULT_CF_WORKER).replace(/\/+$/, '');
   const endpoint = `${baseUrl}/api/vault`;
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -285,21 +459,41 @@ export async function pushToCloudflare(
   if (authTok) headers['X-Vault-Auth'] = authTok;
   if (prevAuthToken) headers['X-Vault-Auth-Prev'] = prevAuthToken;
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 90000);
+  const bodyObj: Record<string, unknown> = {
+    user_id: userKeyStr,
+    encrypted_data: encryptedData,
+    updated_at: new Date().toISOString(),
+  };
+  if (meta) {
+    if (typeof meta.baseRev === 'number') bodyObj.base_rev = meta.baseRev;
+    if (typeof meta.docCount === 'number') bodyObj.doc_count = meta.docCount;
+    if (meta.allowShrink) bodyObj.allow_shrink = true;
+  }
 
   try {
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers,
-      signal: controller.signal,
-      body: JSON.stringify({
-        user_id: userKeyStr,
-        encrypted_data: encryptedData,
-        updated_at: new Date().toISOString(),
-      }),
-    });
-    clearTimeout(timeoutId);
+    const res = await fetchWithRetry(
+      endpoint,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(bodyObj),
+      },
+      2,
+      90000
+    );
+
+    if (res.status === 409) {
+      let parsed: any = {};
+      try {
+        parsed = await res.json();
+      } catch {}
+      return {
+        ok: false,
+        conflict: true,
+        code: String(parsed.code || 'REV_CONFLICT'),
+        serverRev: Number(parsed.server_rev || 0),
+      };
+    }
 
     if (!res.ok) {
       const errText = await res.text();
@@ -310,9 +504,9 @@ export async function pushToCloudflare(
       } catch {}
       throw new Error(`Cloudflare Worker Error (${res.status}): ${msg}`);
     }
-    return true;
+    const data = await res.json().catch(() => ({}));
+    return { ok: true, rev: Number((data && data.rev) || 0) };
   } catch (err: any) {
-    clearTimeout(timeoutId);
     if (err?.name === 'AbortError') {
       throw new Error(
         'Cloudflare Worker request timed out. The network connection is slow or the file payload is large. Please try syncing again.'
@@ -322,12 +516,12 @@ export async function pushToCloudflare(
   }
 }
 
-export async function pullFromCloudflare(
+export async function pullFromCloudflareWithMeta(
   cfg: CloudConfig,
   userKeyStr: string,
   explicitAuthToken?: string,
   endpointPath = '/api/vault'
-): Promise<any> {
+): Promise<CloudVaultMeta | null> {
   const baseUrl = String((cfg && (cfg.cfUrl || cfg.url)) || DEFAULT_CF_WORKER).replace(/\/+$/, '');
   const endpoint = `${baseUrl}${endpointPath}?user_id=${encodeURIComponent(userKeyStr)}`;
   const headers: Record<string, string> = {};
@@ -340,21 +534,12 @@ export async function pullFromCloudflare(
       : '');
   if (authTok) headers['X-Vault-Auth'] = authTok;
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 15000);
-
   let res: Response;
   try {
-    res = await fetch(endpoint, {
-      method: 'GET',
-      headers,
-      signal: controller.signal,
-    });
-    clearTimeout(timeoutId);
+    res = await fetchWithRetry(endpoint, { method: 'GET', headers }, 2, 30000);
   } catch (err: any) {
-    clearTimeout(timeoutId);
     if (err && err.name === 'AbortError') {
-      throw new Error('Cloud verification timed out after 15s.');
+      throw new Error('Cloud verification timed out after 30s.');
     }
     throw err;
   }
@@ -372,7 +557,22 @@ export async function pullFromCloudflare(
   if (!data || !data.found) {
     return null;
   }
-  return data.encrypted_data;
+  return {
+    encryptedData: data.encrypted_data,
+    rev: Number(data.rev || 0),
+    docCount: Number(data.doc_count || 0),
+    updatedAt: data.updated_at || null,
+  };
+}
+
+export async function pullFromCloudflare(
+  cfg: CloudConfig,
+  userKeyStr: string,
+  explicitAuthToken?: string,
+  endpointPath = '/api/vault'
+): Promise<any> {
+  const meta = await pullFromCloudflareWithMeta(cfg, userKeyStr, explicitAuthToken, endpointPath);
+  return meta ? meta.encryptedData : null;
 }
 
 export async function testCloudflareConnection(): Promise<void> {
@@ -703,6 +903,39 @@ export function updateCloudStatusUI(): void {
   }
 }
 
+function mergeUserFoldersFromCloud(cloudFolders: any): boolean {
+  if (!Array.isArray(cloudFolders) || cloudFolders.length === 0 || !runtime.currentUser) return false;
+  const localFolders = getUserFolders();
+  const map = new Map<string, any>();
+  for (const f of localFolders) {
+    if (f && f.id) map.set(f.id, f);
+  }
+  let changed = false;
+  for (const cf of cloudFolders) {
+    if (cf && cf.id && !map.has(cf.id)) {
+      map.set(cf.id, cf);
+      changed = true;
+    }
+  }
+  if (changed) {
+    const merged = Array.from(map.values());
+    runtime.currentUser.folders = merged;
+    const userK = getActiveUserKey();
+    if (userK) {
+      try {
+        localStorage.setItem('keepsafe_folders_' + userK, JSON.stringify(merged));
+      } catch {}
+      const users = getUsers();
+      if (users[userK]) {
+        users[userK].folders = merged;
+        saveUsers(users);
+      }
+    }
+    uiHooks.refreshCategories();
+  }
+  return changed;
+}
+
 export async function syncVaultToCloud(
   isSilent = false,
   opts: Record<string, unknown> = {}
@@ -720,6 +953,24 @@ export async function syncVaultToCloud(
     return false;
   }
 
+  const prov =
+    cfg.provider ||
+    (cfg.cfUrl ? 'cloudflare' : cfg.url && cfg.url.includes('supabase') ? 'supabase' : 'cloudflare');
+
+  // Pre-push verification guard: never overwrite cloud blind when initial sync failed
+  if (prov === 'cloudflare' && !runtime.cloudSyncVerified && !opts.force) {
+    await checkAndAutoSyncOnOpen();
+    if (!runtime.cloudSyncVerified) {
+      runtime.vaultHasPendingLocalChanges = true;
+      const warnDot = document.getElementById('cloud-status-dot');
+      if (warnDot) warnDot.className = 'cloud-status-dot warn';
+      if (!isSilent) {
+        showToast('Could not verify Cloud state yet — changes are safe locally and will retry when online.', true);
+      }
+      return false;
+    }
+  }
+
   if (runtime.isCloudSyncInProgress) {
     runtime.pendingCloudSyncRequest = true;
     return true;
@@ -730,74 +981,88 @@ export async function syncVaultToCloud(
   if (dot) dot.className = 'cloud-status-dot syncing';
 
   const userK = getActiveUserKey()!;
-  const allDocs = state.docs || [];
-  const prov =
-    cfg.provider ||
-    (cfg.cfUrl ? 'cloudflare' : cfg.url && cfg.url.includes('supabase') ? 'supabase' : 'cloudflare');
-
-  let payloadDocs: VaultDoc[] = [];
-  let payloadTrash: VaultDoc[] = [];
-  let localSkippedCount = 0;
 
   try {
-    if (prov === 'cloudflare') {
-      const eligibleDocs = allDocs.filter((d) => getDocSizeBytes(d) <= MAX_KV_FILE_BYTES);
-      const eligibleTrash = (state.trash || []).filter(
-        (d) => getDocSizeBytes(d) <= MAX_KV_FILE_BYTES
-      );
-      localSkippedCount = allDocs.length - eligibleDocs.length;
+    let localSkippedCount = 0;
+    let failedUploads = 0;
 
-      for (const doc of [...eligibleDocs, ...eligibleTrash]) {
-        await uploadKvCloudFile(cfg, userK, doc, runtime.currentUser.passHash);
-      }
+    const buildAndEncrypt = async () => {
+      const currentDocs = state.docs || [];
+      const currentTrash = state.trash || [];
+      let payloadDocs: VaultDoc[] = [];
+      let payloadTrash: VaultDoc[] = [];
+      failedUploads = 0;
 
-      payloadDocs = buildKvManifestDocs(eligibleDocs);
-      payloadTrash = buildKvManifestDocs(eligibleTrash);
+      if (prov === 'cloudflare') {
+        const eligibleDocs = currentDocs.filter((d) => getDocSizeBytes(d) <= MAX_KV_FILE_BYTES);
+        const eligibleTrash = currentTrash.filter((d) => getDocSizeBytes(d) <= MAX_KV_FILE_BYTES);
+        localSkippedCount = currentDocs.length - eligibleDocs.length;
 
-      if (eligibleDocs.length === 0 && allDocs.length > 0 && !opts.allowEmpty) {
-        runtime.isCloudSyncInProgress = false;
-        if (dot) dot.className = 'cloud-status-dot connected';
-        if (!isSilent) {
-          showToast(
-            'Large >20 MB files are kept in your local vault (up to 20 MB per file syncs to Cloudflare KV, 1 GB total).'
-          );
+        for (const doc of [...eligibleDocs, ...eligibleTrash]) {
+          if (doc.localOnly && getDocSizeBytes(doc) <= MAX_KV_FILE_BYTES) {
+            doc.localOnly = false;
+          }
+          const ok = await uploadKvCloudFile(cfg, userK, doc, runtime.currentUser!.passHash);
+          if (!ok && getDocSizeBytes(doc) > 0 && (doc.fileBlob instanceof Blob || doc.fileDataUrl || doc.dataUrl)) {
+            failedUploads++;
+          }
         }
-        return true;
-      }
-    } else {
-      const packed = buildCloudSyncPayload(allDocs, state.trash);
-      if (packed.cloudEligibleDocs.length === 0 && allDocs.length > 0 && !opts.allowEmpty) {
-        runtime.isCloudSyncInProgress = false;
-        if (dot) dot.className = 'cloud-status-dot connected';
-        if (!isSilent) {
-          showToast('Large files are saved in your local vault.');
-        }
-        return true;
-      }
-      payloadDocs = packed.packedDocs;
-      payloadTrash = packed.cloudTrash;
-      localSkippedCount = allDocs.length - payloadDocs.length;
-    }
 
-    const payload = {
-      app: 'Keepsafe Vault',
-      version: prov === 'cloudflare' ? 3 : 2,
-      user: runtime.currentUser,
-      docs: payloadDocs,
-      trash: payloadTrash,
-      deletedIds: getDeletedDocIds(userK),
-      exportedAt: new Date().toISOString(),
+        payloadDocs = buildKvManifestDocs(eligibleDocs);
+        payloadTrash = buildKvManifestDocs(eligibleTrash);
+      } else {
+        const packed = buildCloudSyncPayload(currentDocs, currentTrash);
+        payloadDocs = packed.packedDocs;
+        payloadTrash = packed.cloudTrash;
+        localSkippedCount = currentDocs.length - payloadDocs.length;
+      }
+
+      const payload = {
+        app: 'Keepsafe Vault',
+        version: prov === 'cloudflare' ? 3 : 2,
+        user: runtime.currentUser,
+        docs: payloadDocs,
+        trash: payloadTrash,
+        deletedIds: getDeletedDocIds(userK),
+        exportedAt: new Date().toISOString(),
+      };
+      const encrypted = await encryptVaultPayload(payload, runtime.currentUser!.passHash);
+      const serializedPayload = JSON.stringify({
+        user_id: userK,
+        encrypted_data: encrypted,
+        updated_at: new Date().toISOString(),
+      });
+      return { payloadDocs, encrypted, serializedPayload };
     };
 
-    const encrypted = await encryptVaultPayload(payload, runtime.currentUser.passHash);
-    const serializedPayload = JSON.stringify({
-      user_id: userK,
-      encrypted_data: encrypted,
-      updated_at: new Date().toISOString(),
-    });
+    let built = await buildAndEncrypt();
 
-    if (serializedPayload.length > 20 * 1024 * 1024) {
-      console.warn('Vault manifest exceeds 20MB Cloudflare limit:', serializedPayload.length);
+    if (prov === 'cloudflare' && built.payloadDocs.length === 0 && (state.docs || []).length > 0 && !opts.allowEmpty) {
+      if (failedUploads > 0) {
+        runtime.vaultHasPendingLocalChanges = true;
+        if (dot) dot.className = 'cloud-status-dot warn';
+        if (!isSilent) {
+          showToast('Some files could not upload to Cloud yet — they are saved locally and will retry automatically.', true);
+        }
+        return false;
+      }
+      if (dot) dot.className = 'cloud-status-dot connected';
+      if (!isSilent) {
+        showToast('Large >100 MB files are kept in your local vault (up to 100 MB per file syncs to Cloudflare KV, 1 GB total).');
+      }
+      return true;
+    }
+
+    if (prov !== 'cloudflare' && built.payloadDocs.length === 0 && (state.docs || []).length > 0 && !opts.allowEmpty) {
+      if (dot) dot.className = 'cloud-status-dot connected';
+      if (!isSilent) {
+        showToast('Large files are saved in your local vault.');
+      }
+      return true;
+    }
+
+    if (built.serializedPayload.length > 20 * 1024 * 1024) {
+      console.warn('Vault manifest exceeds 20MB Cloudflare limit:', built.serializedPayload.length);
       if (dot) dot.className = 'cloud-status-dot warn';
       if (!isSilent) {
         showToast('Cloud manifest exceeds 20MB limit.', true);
@@ -806,19 +1071,62 @@ export async function syncVaultToCloud(
     }
 
     if (prov === 'cloudflare') {
-      await pushToCloudflare(cfg, userK, encrypted);
+      let pushRes = await pushToCloudflare(cfg, userK, built.encrypted, undefined, undefined, {
+        baseRev: runtime.cloudVaultRev,
+        docCount: built.payloadDocs.length,
+        allowShrink: Boolean(opts.allowEmpty),
+      });
+
+      // Handle 409 conflict with 1 automatic pull -> union merge -> retry
+      if (!pushRes.ok && pushRes.conflict) {
+        const latestMeta = await pullFromCloudflareWithMeta(cfg, userK);
+        if (latestMeta) {
+          runtime.cloudVaultRev = latestMeta.rev;
+          runtime.cloudSyncVerified = true;
+          const dec = await decryptVaultPayload(latestMeta.encryptedData, runtime.currentUser.passHash);
+          if (dec.user && dec.user.folders) mergeUserFoldersFromCloud(dec.user.folders);
+          const cloudDocs = Array.isArray(dec.docs) ? dec.docs : [];
+          const cloudTrash = Array.isArray(dec.trash) ? dec.trash : [];
+          const hydrated = await hydrateCloudDocsFromKv(cfg, userK, cloudDocs, runtime.currentUser.passHash);
+          await reconcileWithCloudDocs(
+            userK,
+            hydrated,
+            false,
+            Array.isArray(dec.deletedIds) ? dec.deletedIds : [],
+            cloudTrash
+          );
+          built = await buildAndEncrypt();
+          pushRes = await pushToCloudflare(cfg, userK, built.encrypted, undefined, undefined, {
+            baseRev: runtime.cloudVaultRev,
+            docCount: built.payloadDocs.length,
+            allowShrink: Boolean(opts.allowEmpty),
+          });
+        }
+      }
+
+      if (!pushRes.ok) {
+        throw new Error('Could not resolve Cloud revision conflict. Please try syncing again.');
+      }
+      runtime.cloudVaultRev = pushRes.rev;
+      runtime.cloudSyncVerified = true;
     } else {
-      await pushToSupabase(cfg, userK, encrypted);
+      await pushToSupabase(cfg, userK, built.encrypted);
     }
-    runtime.vaultHasPendingLocalChanges = false;
+
+    runtime.vaultHasPendingLocalChanges = failedUploads > 0;
     localStorage.setItem(LS_LAST_SYNC, new Date().toISOString());
     updateCloudStatusUI();
+    uiHooks.updateStorageWidget();
     if (!isSilent) {
-      const extra =
-        localSkippedCount > 0 ? ` (${localSkippedCount} large >20 MB file(s) kept on device)` : '';
-      showToast('Cloud sync complete!' + extra);
+      if (failedUploads > 0) {
+        showToast('Some files could not upload to Cloud yet — they are saved locally and will retry automatically.', true);
+      } else {
+        const extra =
+          localSkippedCount > 0 ? ` (${localSkippedCount} large >100 MB file(s) kept on device)` : '';
+        showToast('Cloud sync complete!' + extra);
+      }
     }
-    return true;
+    return failedUploads === 0;
   } catch (err: any) {
     console.error('Cloud Sync failed:', err);
     if (dot) dot.className = 'cloud-status-dot disconnected';
@@ -896,9 +1204,13 @@ export async function pullFromCloudManual(): Promise<void> {
     const prov =
       cfg.provider ||
       (cfg.cfUrl ? 'cloudflare' : cfg.url && cfg.url.includes('supabase') ? 'supabase' : 'cloudflare');
+    const meta =
+      prov === 'cloudflare'
+        ? await pullFromCloudflareWithMeta(cfg, userK)
+        : null;
     const encrypted =
       prov === 'cloudflare'
-        ? await pullFromCloudflare(cfg, userK)
+        ? meta ? meta.encryptedData : null
         : await pullFromSupabase(cfg, userK);
 
     if (!encrypted) {
@@ -906,7 +1218,12 @@ export async function pullFromCloudManual(): Promise<void> {
       btn?.classList.remove('loading');
       return;
     }
+    if (meta) {
+      runtime.cloudVaultRev = meta.rev;
+      runtime.cloudSyncVerified = true;
+    }
     const decrypted = await decryptVaultPayload(encrypted, runtime.currentUser.passHash);
+    if (decrypted.user && decrypted.user.folders) mergeUserFoldersFromCloud(decrypted.user.folders);
     if (Array.isArray(decrypted.docs)) {
       const hydrated =
         prov === 'cloudflare'
@@ -916,7 +1233,8 @@ export async function pullFromCloudManual(): Promise<void> {
         userK,
         hydrated,
         false,
-        Array.isArray(decrypted.deletedIds) ? decrypted.deletedIds : []
+        Array.isArray(decrypted.deletedIds) ? decrypted.deletedIds : [],
+        Array.isArray(decrypted.trash) ? decrypted.trash : []
       );
       showToast('Merged ' + hydrated.length + ' cloud document(s) safely!');
       if (runtime.vaultHasPendingLocalChanges) {
@@ -937,21 +1255,70 @@ export async function recoverCloudBackupSnapshot(): Promise<void> {
   btn?.classList.add('loading');
   const userK = getActiveUserKey()!;
   try {
-    const encrypted = await pullFromCloudflare(cfg, userK, undefined, '/api/vault/backup');
-    if (!encrypted) {
+    const baseUrl = String((cfg && (cfg.cfUrl || cfg.url)) || DEFAULT_CF_WORKER).replace(/\/+$/, '');
+    const headers: Record<string, string> = {};
+    const token = String((cfg && (cfg.cfToken || cfg.key)) || '');
+    if (token) headers['X-Sync-Secret'] = token;
+    const authTok = runtime.currentUser.passHash
+      ? await computeVaultAuthToken(userK, runtime.currentUser.passHash)
+      : '';
+    if (authTok) headers['X-Vault-Auth'] = authTok;
+
+    let encryptedList: any[] = [];
+    const multiRes = await fetchWithRetry(
+      `${baseUrl}/api/vault/backups?user_id=${encodeURIComponent(userK)}`,
+      { method: 'GET', headers },
+      2,
+      30000
+    );
+    if (multiRes.ok) {
+      const data = await multiRes.json();
+      if (data && Array.isArray(data.snapshots)) {
+        encryptedList = data.snapshots.map((s: any) => s.encrypted_data).filter(Boolean);
+      }
+    } else if (multiRes.status === 404) {
+      const single = await pullFromCloudflare(cfg, userK, undefined, '/api/vault/backup');
+      if (single) encryptedList = [single];
+    } else {
+      throw new Error(`HTTP ${multiRes.status}`);
+    }
+
+    if (encryptedList.length === 0) {
       showToast('No rolling backup snapshot found on Cloudflare KV yet.', true);
       return;
     }
-    const decrypted = await decryptVaultPayload(encrypted, runtime.currentUser.passHash);
-    const docs = Array.isArray(decrypted.docs) ? decrypted.docs : [];
-    if (docs.length === 0) {
-      showToast('Backup snapshot contains 0 documents.', true);
+
+    const unionMap = new Map<string, VaultDoc>();
+    for (const enc of encryptedList) {
+      try {
+        const decrypted = await decryptVaultPayload(enc, runtime.currentUser.passHash);
+        if (decrypted.user && decrypted.user.folders) mergeUserFoldersFromCloud(decrypted.user.folders);
+        const snapDocs = Array.isArray(decrypted.docs) ? decrypted.docs : [];
+        for (const d of snapDocs) {
+          if (!d || !d.id) continue;
+          const prev = unionMap.get(d.id);
+          if (!prev || String(d.updatedAt || d.addedAt || '') > String(prev.updatedAt || prev.addedAt || '')) {
+            unionMap.set(d.id, d);
+          }
+        }
+      } catch (snapErr) {
+        console.warn('Skipped undecryptable backup snapshot:', snapErr);
+      }
+    }
+
+    const unionDocs = Array.from(unionMap.values());
+    if (unionDocs.length === 0) {
+      showToast('Backup snapshot(s) contain 0 documents.', true);
       return;
+    }
+
+    for (const d of unionDocs) {
+      unmarkDocIdDeleted(d.id);
     }
     const hydratedDocs = await hydrateCloudDocsFromKv(
       cfg,
       userK,
-      docs,
+      unionDocs,
       runtime.currentUser.passHash
     );
     const beforeCount = state.docs.length;
@@ -959,12 +1326,10 @@ export async function recoverCloudBackupSnapshot(): Promise<void> {
     const restoredDiff = Math.max(0, state.docs.length - beforeCount);
     showToast(
       restoredDiff > 0
-        ? `Recovered ${restoredDiff} missing file(s) from Cloud Backup Snapshot!`
-        : `Merged ${docs.length} snapshot file(s) — all backup items are now in your vault.`
+        ? `Recovered ${restoredDiff} missing file(s) from Cloud Backup Snapshots!`
+        : `Merged ${unionDocs.length} snapshot file(s) — all backup items are now in your vault.`
     );
-    if (runtime.vaultHasPendingLocalChanges) {
-      void syncVaultToCloud(true, { force: true });
-    }
+    void syncVaultToCloud(true, { force: true });
   } catch (err: any) {
     showToast('Backup snapshot recovery failed: ' + err.message, true);
   } finally {
@@ -998,7 +1363,7 @@ export async function exportVaultBackupFile(): Promise<void> {
     a.remove();
     const note =
       skippedCount > 0
-        ? ` (${skippedCount} large >12MB local file(s) omitted — download them individually)`
+        ? ` (${skippedCount} large Blob-only file(s) omitted — download them individually)`
         : '';
     showToast('Backup file downloaded!' + note);
   } catch (err: any) {
@@ -1204,24 +1569,44 @@ export async function checkAndAutoSyncOnOpen(): Promise<void> {
     const prov =
       cfg.provider ||
       (cfg.cfUrl ? 'cloudflare' : cfg.url && cfg.url.includes('supabase') ? 'supabase' : 'cloudflare');
+    const meta =
+      prov === 'cloudflare'
+        ? await pullFromCloudflareWithMeta(cfg, userK)
+        : null;
     const encrypted =
       prov === 'cloudflare'
-        ? await pullFromCloudflare(cfg, userK)
+        ? meta ? meta.encryptedData : null
         : await pullFromSupabase(cfg, userK);
 
     if (encrypted) {
+      if (meta) {
+        runtime.cloudVaultRev = meta.rev;
+        runtime.cloudSyncVerified = true;
+      }
       const decrypted = await decryptVaultPayload(encrypted, runtime.currentUser.passHash);
-      const cloudTime = new Date(encrypted.updated_at || encrypted.updatedAt || 0).getTime();
-      const localTime = new Date(localStorage.getItem(LS_LAST_SYNC) || 0).getTime();
+      if (decrypted.user) {
+        if (decrypted.user.folders) mergeUserFoldersFromCloud(decrypted.user.folders);
+        if (decrypted.user.avatar && !runtime.currentUser.avatar) {
+          runtime.currentUser.avatar = decrypted.user.avatar;
+          try {
+            localStorage.setItem('keepsafe_avatar_' + userK, decrypted.user.avatar);
+          } catch {}
+        }
+        if (decrypted.user.avatarColor && !runtime.currentUser.avatarColor) {
+          runtime.currentUser.avatarColor = decrypted.user.avatarColor;
+          try {
+            localStorage.setItem('keepsafe_avatar_color_' + userK, decrypted.user.avatarColor);
+          } catch {}
+        }
+      }
+
       const localDocs = (await dbGetAllDocs(userK)) || [];
       const cloudDocs = Array.isArray(decrypted.docs) ? decrypted.docs : [];
-      const cloudDocIds = new Set(cloudDocs.map((d: VaultDoc) => d.id));
-      const cloudEligibleLocal = localDocs.filter(
-        (d) => !d.localOnly && getDocSizeBytes(d) <= MAX_KV_FILE_BYTES
-      );
-      const hasMismatch =
-        cloudEligibleLocal.length !== cloudDocs.length ||
-        cloudEligibleLocal.some((d) => !cloudDocIds.has(d.id));
+      const cloudTrash = Array.isArray(decrypted.trash) ? decrypted.trash : [];
+      const cloudDeletedIds = Array.isArray(decrypted.deletedIds) ? decrypted.deletedIds : [];
+      const cloudTime = new Date(
+        (meta && meta.updatedAt) || encrypted.updated_at || encrypted.updatedAt || 0
+      ).getTime();
 
       if (cloudDocs.length === 0 && localDocs.length > 0) {
         state.docs = localDocs.sort((a, b) => (b.addedAt || '').localeCompare(a.addedAt || ''));
@@ -1229,10 +1614,7 @@ export async function checkAndAutoSyncOnOpen(): Promise<void> {
         uiHooks.render();
         await syncVaultToCloud(true, { force: true });
         showToast('Restored ' + localDocs.length + ' local file(s) to Cloud!');
-      } else if (
-        cloudDocs.length > 0 &&
-        (cloudTime > localTime || localDocs.length === 0 || hasMismatch)
-      ) {
+      } else if (cloudDocs.length > 0 || cloudTrash.length > 0) {
         const hydratedCloud =
           prov === 'cloudflare'
             ? await hydrateCloudDocsFromKv(cfg, userK, cloudDocs, runtime.currentUser.passHash)
@@ -1241,17 +1623,27 @@ export async function checkAndAutoSyncOnOpen(): Promise<void> {
           userK,
           hydratedCloud,
           false,
-          Array.isArray(decrypted.deletedIds) ? decrypted.deletedIds : []
+          cloudDeletedIds,
+          cloudTrash
         );
         localStorage.setItem(LS_LAST_SYNC, new Date(cloudTime || Date.now()).toISOString());
-        showToast(
-          'Synced from Cloud (' + hydratedCloud.length + ' ' + (hydratedCloud.length === 1 ? 'file' : 'files') + ')'
-        );
+        if (hydratedCloud.length > 0) {
+          showToast(
+            'Synced from Cloud (' + hydratedCloud.length + ' ' + (hydratedCloud.length === 1 ? 'file' : 'files') + ')'
+          );
+        }
         if (runtime.vaultHasPendingLocalChanges) {
           void syncVaultToCloud(true, { force: true });
         }
+      } else if (cloudDeletedIds.length > 0) {
+        const combined = Array.from(new Set([...getDeletedDocIds(userK), ...cloudDeletedIds]));
+        saveDeletedDocIds(userK, combined);
       }
     } else {
+      if (prov === 'cloudflare') {
+        runtime.cloudVaultRev = 0;
+        runtime.cloudSyncVerified = true;
+      }
       const localDocs = (await dbGetAllDocs(userK)) || [];
       if (localDocs.length > 0) {
         runtime.isVaultHydrated = true;
@@ -1259,7 +1651,15 @@ export async function checkAndAutoSyncOnOpen(): Promise<void> {
       }
     }
   } catch (e) {
+    if (
+      (cfg.provider || (cfg.cfUrl ? 'cloudflare' : 'supabase')) === 'cloudflare'
+    ) {
+      runtime.cloudSyncVerified = false;
+    }
     console.warn('Auto-sync check notice:', e);
+    if (!state.docs || state.docs.length === 0) {
+      showToast('Could not reach Cloud right now — will retry automatically.', true);
+    }
   } finally {
     updateCloudStatusUI();
   }
@@ -1278,6 +1678,23 @@ document.addEventListener('visibilitychange', () => {
     if (isCloudConfigured(cfg) && cfg.autosync !== false) {
       void syncVaultToCloud(true);
     }
+  }
+});
+
+window.addEventListener('beforeunload', (e) => {
+  if (runtime.currentUser && (runtime.isCloudSyncInProgress || runtime.vaultHasPendingLocalChanges)) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
+
+window.addEventListener('online', () => {
+  if (runtime.currentUser) {
+    void checkAndAutoSyncOnOpen().then(() => {
+      if (runtime.vaultHasPendingLocalChanges && runtime.cloudSyncVerified) {
+        void syncVaultToCloud(true);
+      }
+    });
   }
 });
 

@@ -1200,9 +1200,13 @@ export function initQrShareModule(): void {
         starred: false,
       };
 
+      const ok = await dbPutDoc(newDoc);
+      if (!ok) {
+        console.warn('IndexedDB save failed for QR file:', newDoc.name);
+        throw new Error('Browser storage is full — could not save file to vault.');
+      }
       vaultState.docs.unshift(newDoc);
       runtime.vaultHasPendingLocalChanges = true;
-      await dbPutDoc(newDoc);
       await saveDocs();
       render();
 
