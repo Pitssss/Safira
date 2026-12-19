@@ -320,3 +320,33 @@
 #sidebar-cloud-item *, #top-cloud-btn * {
   pointer-events: none;
 }
+
+/* Sapphire Editorial Light Theme overrides for Cloud Modal */
+:root[data-theme="light"] .recover-trigger-btn:hover {
+  border-color: #2553E8;
+  color: #1E3A9A;
+  background: rgba(37, 83, 232, 0.07);
+}
+:root[data-theme="light"] .provider-pill.active {
+  background: rgba(37, 83, 232, 0.10);
+  border-color: #2553E8;
+  color: #1E3A9A;
+  box-shadow: 0 0 0 2px rgba(37, 83, 232, 0.12);
+}
+:root[data-theme="light"] .btn-test-connection:hover {
+  background: rgba(37, 83, 232, 0.08);
+  border-color: #2553E8;
+}
+:root[data-theme="light"] .e2ee-callout {
+  background: linear-gradient(135deg, rgba(37, 83, 232, 0.07) 0%, rgba(99, 102, 241, 0.06) 100%);
+  border-color: rgba(37, 83, 232, 0.22);
+}
+:root[data-theme="light"] .e2ee-callout strong {
+  color: #1E3A9A;
+}
+:root[data-theme="light"] .cloud-status-card,
+:root[data-theme="light"] .backup-info-card,
+:root[data-theme="light"] .storage-persist-card {
+  background: #F4F7FE;
+  border-color: rgba(29, 47, 143, 0.10);
+}

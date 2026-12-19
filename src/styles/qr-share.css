@@ -21,6 +21,17 @@
   background: var(--primary-light);
   color: var(--primary);
 }
+:root[data-theme="light"] .qr-nav-btn {
+  background: #FFFFFF;
+  border-color: rgba(37, 83, 232, 0.22);
+  color: #1E3A8A;
+  box-shadow: 0 1px 3px rgba(15, 27, 69, 0.05);
+}
+:root[data-theme="light"] .qr-nav-btn:hover {
+  background: #EEF4FF;
+  border-color: #2553E8;
+  color: #1E3A9A;
+}
 
 /* Modal Shell */
 .qr-modal {
@@ -33,6 +44,10 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
+}
+:root[data-theme="light"] .qr-modal {
+  border-color: rgba(29, 47, 143, 0.13);
+  box-shadow: 0 28px 64px -12px rgba(15, 27, 69, 0.22);
 }
 
 /* Top Header Bar */

@@ -27,28 +27,28 @@
     --shadow-lift: 0 20px 48px rgba(0,0,0,0.6);
   }
   :root[data-theme="light"]{
-    --bg:#F8FAFC;
+    --bg:#EEF3FB;
     --surface:#FFFFFF;
-    --surface-2:#F1F5F9;
-    --surface-3:#E2E8F0;
-    --border:#E2E8F0;
-    --border-soft:#EEF2F6;
-    --text:#0F172A;
-    --text-dim:#475569;
-    --text-faint:#94A3B8;
-    --primary:#2563EB;
-    --primary-hover:#1D4ED8;
-    --primary-light:rgba(37,99,235,0.08);
-    --brass:#2563EB;
-    --brass-bright:#3B82F6;
-    --brass-dim:#1E40AF;
-    --ok:#10B981;
-    --ok-bg:rgba(16,185,129,0.12);
-    --warn:#F59E0B;
-    --warn-bg:rgba(245,158,11,0.14);
-    --bad:#EF4444;
-    --bad-bg:rgba(239,68,68,0.14);
-    --shadow-lift: 0 16px 36px rgba(15,23,42,0.12);
+    --surface-2:#F1F5FC;
+    --surface-3:#E3EBF8;
+    --border:rgba(29,47,143,0.11);
+    --border-soft:rgba(29,47,143,0.065);
+    --text:#0B1536;
+    --text-dim:#4A5A7E;
+    --text-faint:#7C8DB0;
+    --primary:#2553E8;
+    --primary-hover:#1B42C7;
+    --primary-light:rgba(37,83,232,0.10);
+    --brass:#1D3B9E;
+    --brass-bright:#2553E8;
+    --brass-dim:#162B75;
+    --ok:#059669;
+    --ok-bg:rgba(5,150,105,0.11);
+    --warn:#D97706;
+    --warn-bg:rgba(217,119,6,0.12);
+    --bad:#DC2626;
+    --bad-bg:rgba(220,38,38,0.10);
+    --shadow-lift: 0 22px 48px -10px rgba(15,27,69,0.18), 0 4px 14px rgba(29,47,143,0.08);
   }
   *{box-sizing:border-box;}
   html,body{margin:0;padding:0;}
@@ -106,8 +106,15 @@
     text-align:left;
     background:var(--surface);
   }
+  :root[data-theme="light"] .gate{
+    background:
+      radial-gradient(ellipse 75% 55% at 18% 0%, rgba(37, 99, 235, 0.13), transparent 60%),
+      radial-gradient(ellipse 65% 50% at 88% 100%, rgba(99, 102, 241, 0.10), transparent 58%),
+      linear-gradient(180deg, #F5F8FE 0%, #EBF1FB 100%);
+  }
   :root[data-theme="light"] .gate-card.auth-split-card{
-    box-shadow:0 24px 60px rgba(15, 23, 42, 0.14);
+    border-color:rgba(29, 47, 143, 0.12);
+    box-shadow:0 28px 70px -12px rgba(15, 27, 69, 0.20);
   }
   .auth-brand-pane{
     background:linear-gradient(155deg, #1E3299 0%, #192B82 55%, #132169 100%);
@@ -827,4 +834,44 @@
 
   body.modal-open, body:has(.overlay.show) {
     overflow: hidden !important;
+  }
+
+  /* ---------- Sapphire Editorial Light Theme (Base Components) ---------- */
+  :root[data-theme="light"] .btn-primary{
+    background:linear-gradient(135deg, #1E3A9A 0%, #2563EB 100%);
+    color:#FFFFFF;
+    box-shadow:0 4px 14px rgba(37, 83, 232, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  }
+  :root[data-theme="light"] .btn-primary:hover{
+    box-shadow:0 6px 20px rgba(37, 83, 232, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  }
+  :root[data-theme="light"] .btn-ghost{
+    background:#FFFFFF;
+    color:#162447;
+    border:1px solid rgba(29, 47, 143, 0.13);
+    box-shadow:0 1px 2px rgba(15, 27, 69, 0.05);
+  }
+  :root[data-theme="light"] .btn-ghost:hover{
+    background:#F4F7FE;
+    border-color:rgba(37, 83, 232, 0.34);
+    color:#1E3A9A;
+  }
+  :root[data-theme="light"] .toast{
+    background:rgba(11, 21, 54, 0.94);
+    color:#F8FAFC;
+    border:1px solid rgba(255, 255, 255, 0.14);
+    border-radius:999px;
+    box-shadow:0 12px 32px rgba(11, 21, 54, 0.28);
+    backdrop-filter:blur(14px);
+    -webkit-backdrop-filter:blur(14px);
+  }
+  :root[data-theme="light"] .overlay{
+    background:rgba(11, 21, 54, 0.38);
+    backdrop-filter:blur(6px);
+    -webkit-backdrop-filter:blur(6px);
+  }
+  :root[data-theme="light"] .modal{
+    background:#FFFFFF;
+    border:1px solid rgba(29, 47, 143, 0.12);
+    box-shadow:0 28px 64px -12px rgba(15, 27, 69, 0.22);
   }
