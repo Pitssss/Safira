@@ -1,4 +1,5 @@
 import type { VaultDoc } from '../types/vault';
+import { ensureDocHydrated } from './cloud';
 import { base64ToBuffer } from './crypto';
 import { escapeHtml } from './icons';
 import { runtime, showToast, state, uiHooks } from './state';
@@ -339,7 +340,14 @@ export async function renderPdfViewer(
   zoomScale?: number
 ): Promise<void> {
   if (!mountEl || !doc) return;
-  const fileUrl = getDocMediaUrl(doc);
+  let fileUrl = getDocMediaUrl(doc);
+  if (!fileUrl && doc.kvStored && doc.kvFileId) {
+    mountEl.innerHTML =
+      '<div style="padding:24px; color:var(--text-dim); text-align:center; font-size:13px;">Loading encrypted PDF from Cloud...</div>';
+    await ensureDocHydrated(doc);
+    if (!document.body.contains(mountEl)) return;
+    fileUrl = getDocMediaUrl(doc);
+  }
   if (!fileUrl) {
     mountEl.innerHTML =
       '<div style="padding:24px; color:var(--text-dim); text-align:center;">No PDF file data found.</div>';
@@ -549,6 +557,12 @@ export async function mountPlayableVideo(
       } catch {}
     }
     runtime.lastInspectorPreviewKey = null;
+  }
+  if (!getDocMediaUrl(doc) && doc.kvStored && doc.kvFileId) {
+    mountEl.innerHTML =
+      '<div style="padding:20px; text-align:center; color:var(--text-dim); font-size:13px;">Loading encrypted video from Cloud...</div>';
+    await ensureDocHydrated(doc);
+    if (!mountEl.isConnected) return;
   }
   const playUrl = await getPlayableVideoUrl(doc);
   if (!mountEl.isConnected) return;

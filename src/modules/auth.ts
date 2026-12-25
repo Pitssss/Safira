@@ -2,6 +2,7 @@ import {
   checkAndAutoSyncOnOpen,
   checkCloudflareAccountExists,
   hydrateCloudDocsFromKv,
+  hydrateCloudDocsInBackground,
   probeCloudR2Status,
   pullFromCloudflareWithMeta,
   pushToCloudflare,
@@ -410,13 +411,11 @@ export async function handleLogin(): Promise<void> {
         saveDeletedDocIds(key, decrypted.deletedIds);
       }
       if (Array.isArray(decrypted.trash) && decrypted.trash.length > 0) {
-        const hydratedTrash = await hydrateCloudDocsFromKv(cloudCfg, key, decrypted.trash, hash, authToken);
-        state.trash = hydratedTrash;
+        state.trash = decrypted.trash;
         await saveTrash();
       }
       if (Array.isArray(decrypted.docs)) {
-        const hydrated = await hydrateCloudDocsFromKv(cloudCfg, key, decrypted.docs, hash, authToken);
-        for (const doc of hydrated) {
+        for (const doc of decrypted.docs) {
           doc.userKey = key;
           await dbPutDoc(doc, hash);
         }
@@ -430,6 +429,9 @@ export async function handleLogin(): Promise<void> {
       btn.classList.remove('loading');
       err.textContent = '';
       await enterApp({ skipInitialPull: true });
+      if (Array.isArray(decrypted.docs) && decrypted.docs.length > 0) {
+        hydrateCloudDocsInBackground(cloudCfg, key, state.docs, hash, authToken);
+      }
       showToast(`Welcome back, ${name}! Vault synced from Cloud.`);
       return;
     } catch (cloudErr: any) {
@@ -469,12 +471,11 @@ export async function handleLogin(): Promise<void> {
             saveDeletedDocIds(key, dec.deletedIds);
           }
           if (Array.isArray(dec.trash) && dec.trash.length > 0) {
-            state.trash = await hydrateCloudDocsFromKv(cloudCfg, key, dec.trash, hash, authToken);
+            state.trash = dec.trash;
             await saveTrash();
           }
           if (Array.isArray(dec.docs)) {
-            const hydrated = await hydrateCloudDocsFromKv(cloudCfg, key, dec.docs, hash, authToken);
-            for (const doc of hydrated) {
+            for (const doc of dec.docs) {
               doc.userKey = key;
               await dbPutDoc(doc, hash);
             }
@@ -483,6 +484,11 @@ export async function handleLogin(): Promise<void> {
           runtime.cloudSyncVerified = true;
           localStorage.setItem(LS_LAST_SYNC, new Date(meta.updatedAt || Date.now()).toISOString());
           skipInitialPull = true;
+          setTimeout(() => {
+            if (runtime.currentUser && getActiveUserKey() === key) {
+              hydrateCloudDocsInBackground(cloudCfg, key, state.docs, hash, authToken);
+            }
+          }, 50);
         } else {
           err.textContent = 'Incorrect password.';
           btn.classList.remove('loading');
@@ -1330,15 +1336,15 @@ export function registerServiceWorker(): void {
   if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
     window.addEventListener('load', () => {
       navigator.serviceWorker
-        .register('./sw.js?v=10')
+        .register('./sw.js?v=11')
         .then((reg) => {
           reg.update().catch(() => {});
         })
         .catch(() => {});
     });
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!sessionStorage.getItem('safira_sw_v10_reloaded')) {
-        sessionStorage.setItem('safira_sw_v10_reloaded', '1');
+      if (!sessionStorage.getItem('safira_sw_v11_reloaded')) {
+        sessionStorage.setItem('safira_sw_v11_reloaded', '1');
         window.location.reload();
       }
     });

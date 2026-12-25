@@ -1,5 +1,5 @@
 /* Safira QR Share Receiver & Sender Module */
-import { syncVaultToCloud } from './cloud';
+import { ensureDocHydrated, syncVaultToCloud } from './cloud';
 import { INLINE_DATAURL_MAX_BYTES, MAX_KV_FILE_BYTES } from './icons';
 import { getActiveUserKey, runtime, setBodyModalLock, showToast, state as vaultState, userKey } from './state';
 import { dbPutDoc, getDocMediaUrl, saveDocs } from './storage';
@@ -557,6 +557,9 @@ export function initQrShareModule(): void {
 
   async function resolveDocBlobForSend(doc) {
     if (!doc) return null;
+    if (!(doc.fileBlob instanceof Blob) && !getDocMediaUrl(doc) && doc.kvStored && doc.kvFileId) {
+      await ensureDocHydrated(doc);
+    }
     if (doc.fileBlob instanceof Blob) return doc.fileBlob;
     const url = getDocMediaUrl(doc);
     if (!url) return null;

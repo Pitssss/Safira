@@ -286,12 +286,19 @@ export function getCloudConfig(): CloudConfig {
         ? window.location.origin
         : DEFAULT_CF_WORKER;
 
-    if (!cfg.cfUrl || !cfg.url) {
+    const isLocalHostUrl = (val?: string) =>
+      typeof val === 'string' && /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(val.trim());
+    const needsHttpsHeal =
+      typeof window !== 'undefined' &&
+      window.location.protocol === 'https:' &&
+      (isLocalHostUrl(cfg.cfUrl) || isLocalHostUrl(cfg.url));
+
+    if (!cfg.cfUrl || !cfg.url || needsHttpsHeal) {
       cfg.provider = 'cloudflare';
       cfg.cfUrl = defaultUrl;
       cfg.url = defaultUrl;
-      cfg.autosync = true;
-      cfg.syncOnOpen = true;
+      if (cfg.autosync === undefined) cfg.autosync = true;
+      if (cfg.syncOnOpen === undefined) cfg.syncOnOpen = true;
       try {
         localStorage.setItem(LS_CLOUD_CONFIG, JSON.stringify(cfg));
       } catch {}

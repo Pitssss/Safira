@@ -169,6 +169,10 @@ export async function uploadKvCloudFile(
   if (!prevAuthToken && doc.kvStored && doc.kvFileId === doc.id && doc.kvSyncedHash === sig) {
     return true;
   }
+  const hasLocalBytes = Boolean(doc.fileDataUrl || doc.dataUrl || doc.fileBlob instanceof Blob);
+  if (!prevAuthToken && doc.kvStored && doc.kvFileId === doc.id && !hasLocalBytes) {
+    return true; // Cloud-backed lazy doc already resides in KV
+  }
 
   const baseUrl = String((cfg && (cfg.cfUrl || cfg.url)) || DEFAULT_CF_WORKER).replace(/\/+$/, '');
   const headers: Record<string, string> = { 'Content-Type': 'application/octet-stream' };
@@ -407,35 +411,136 @@ export async function hydrateCloudDocsFromKv(
   return out.filter(Boolean);
 }
 
+const AUTO_HYDRATE_MAX_BYTES = 5 * 1024 * 1024; // Auto-hydrate <=5MB files in background; larger videos stay lazy on-demand
+const docHydrationInFlight = new Map<string, Promise<VaultDoc | null>>();
+
 export async function ensureDocHydrated(doc: VaultDoc | null | undefined): Promise<VaultDoc | null> {
   if (!doc) return null;
   if (doc.fileDataUrl || doc.dataUrl || doc.fileBlob instanceof Blob) return doc;
   if (!doc.kvStored || !doc.kvFileId || !runtime.currentUser) return doc;
 
-  try {
-    const cfg = getCloudConfig();
-    const userK = getActiveUserKey() || doc.userKey;
-    if (!userK) return doc;
-    const blob = await downloadKvCloudFile(
-      cfg,
-      userK,
-      doc.kvFileId,
-      runtime.currentUser.passHash,
-      undefined,
-      doc.kvChunkCount || 1
-    );
-    if (!blob) return doc;
-    const hydrated = await hydrateDocWithBytes(doc, blob);
-    doc.fileDataUrl = hydrated.fileDataUrl || null;
-    doc.fileBlob = hydrated.fileBlob || null;
-    doc.localOnly = false;
-    doc.userKey = userK;
-    await dbPutDoc(doc, runtime.currentUser.passHash);
-    return doc;
-  } catch (err) {
-    console.warn('On-demand hydration failed:', doc.id, err);
-    return doc;
-  }
+  const existingTask = docHydrationInFlight.get(doc.id);
+  if (existingTask) return existingTask;
+
+  const task = (async (): Promise<VaultDoc | null> => {
+    try {
+      const cfg = getCloudConfig();
+      const userK = getActiveUserKey() || doc.userKey;
+      const passHash = runtime.currentUser?.passHash;
+      if (!userK || !passHash) return doc;
+      const blob = await downloadKvCloudFile(
+        cfg,
+        userK,
+        doc.kvFileId!,
+        passHash,
+        undefined,
+        doc.kvChunkCount || 1
+      );
+      if (!blob) return doc;
+      const hydrated = await hydrateDocWithBytes(doc, blob);
+      doc.fileDataUrl = hydrated.fileDataUrl || null;
+      doc.fileBlob = hydrated.fileBlob || null;
+      doc.localOnly = false;
+      doc.userKey = userK;
+
+      // Sync the live matching entry in state.docs / state.trash
+      const liveMatch =
+        (state.docs || []).find((d) => d.id === doc.id) ||
+        (state.trash || []).find((d) => d.id === doc.id);
+      if (liveMatch && liveMatch !== doc) {
+        liveMatch.fileDataUrl = doc.fileDataUrl;
+        liveMatch.fileBlob = doc.fileBlob;
+        liveMatch.localOnly = false;
+      }
+
+      try {
+        await dbPutDoc(doc, passHash);
+      } catch (dbErr) {
+        console.warn('IndexedDB cache write skipped after hydration:', doc.id, dbErr);
+      }
+      return doc;
+    } catch (err) {
+      console.warn('On-demand hydration failed:', doc.id, err);
+      return doc;
+    } finally {
+      docHydrationInFlight.delete(doc.id);
+    }
+  })();
+
+  docHydrationInFlight.set(doc.id, task);
+  return task;
+}
+
+export function hydrateCloudDocsInBackground(
+  cfg: CloudConfig,
+  userKeyStr: string,
+  docs: VaultDoc[],
+  passHash: string,
+  explicitAuthToken?: string
+): void {
+  if (!Array.isArray(docs) || docs.length === 0 || !passHash) return;
+  const targets = docs
+    .filter(
+      (d) =>
+        d &&
+        d.kvStored &&
+        d.kvFileId &&
+        !d.fileDataUrl &&
+        !d.dataUrl &&
+        !(d.fileBlob instanceof Blob) &&
+        getDocSizeBytes(d) > 0 &&
+        getDocSizeBytes(d) <= AUTO_HYDRATE_MAX_BYTES
+    )
+    .sort((a, b) => getDocSizeBytes(a) - getDocSizeBytes(b));
+
+  if (targets.length === 0) return;
+
+  let nextIdx = 0;
+  let completedSinceRender = 0;
+  const concurrency = Math.min(2, targets.length);
+
+  const runWorker = async () => {
+    while (nextIdx < targets.length) {
+      if (!runtime.currentUser || getActiveUserKey() !== userKeyStr) return;
+      const doc = targets[nextIdx++];
+      if (doc.fileDataUrl || doc.fileBlob instanceof Blob) continue;
+      if (docHydrationInFlight.has(doc.id)) continue;
+
+      try {
+        const blob = await downloadKvCloudFile(
+          cfg,
+          userKeyStr,
+          doc.kvFileId!,
+          passHash,
+          explicitAuthToken,
+          doc.kvChunkCount || 1
+        );
+        if (!blob || !runtime.currentUser || getActiveUserKey() !== userKeyStr) continue;
+        const hydrated = await hydrateDocWithBytes(doc, blob);
+        const liveDoc = (state.docs || []).find((d) => d.id === doc.id) || doc;
+        liveDoc.fileDataUrl = hydrated.fileDataUrl || null;
+        liveDoc.fileBlob = hydrated.fileBlob || null;
+        liveDoc.localOnly = false;
+        liveDoc.userKey = userKeyStr;
+        try {
+          await dbPutDoc(liveDoc, passHash);
+        } catch {}
+        completedSinceRender++;
+        if (completedSinceRender >= 2) {
+          completedSinceRender = 0;
+          uiHooks.render();
+        }
+      } catch (err) {
+        console.warn('Background KV hydration skipped:', doc.id, err);
+      }
+    }
+  };
+
+  void Promise.all(Array.from({ length: concurrency }, () => runWorker())).then(() => {
+    if (runtime.currentUser && getActiveUserKey() === userKeyStr && completedSinceRender > 0) {
+      uiHooks.render();
+    }
+  });
 }
 
 export async function pushToCloudflare(
@@ -1225,18 +1330,17 @@ export async function pullFromCloudManual(): Promise<void> {
     const decrypted = await decryptVaultPayload(encrypted, runtime.currentUser.passHash);
     if (decrypted.user && decrypted.user.folders) mergeUserFoldersFromCloud(decrypted.user.folders);
     if (Array.isArray(decrypted.docs)) {
-      const hydrated =
-        prov === 'cloudflare'
-          ? await hydrateCloudDocsFromKv(cfg, userK, decrypted.docs, runtime.currentUser.passHash)
-          : decrypted.docs;
       await reconcileWithCloudDocs(
         userK,
-        hydrated,
+        decrypted.docs,
         false,
         Array.isArray(decrypted.deletedIds) ? decrypted.deletedIds : [],
         Array.isArray(decrypted.trash) ? decrypted.trash : []
       );
-      showToast('Merged ' + hydrated.length + ' cloud document(s) safely!');
+      showToast('Synced ' + decrypted.docs.length + ' cloud document(s)!');
+      if (prov === 'cloudflare') {
+        hydrateCloudDocsInBackground(cfg, userK, state.docs, runtime.currentUser.passHash);
+      }
       if (runtime.vaultHasPendingLocalChanges) {
         void syncVaultToCloud(true, { force: true });
       }
@@ -1315,20 +1419,15 @@ export async function recoverCloudBackupSnapshot(): Promise<void> {
     for (const d of unionDocs) {
       unmarkDocIdDeleted(d.id);
     }
-    const hydratedDocs = await hydrateCloudDocsFromKv(
-      cfg,
-      userK,
-      unionDocs,
-      runtime.currentUser.passHash
-    );
     const beforeCount = state.docs.length;
-    await reconcileWithCloudDocs(userK, hydratedDocs, false, []);
+    await reconcileWithCloudDocs(userK, unionDocs, false, []);
     const restoredDiff = Math.max(0, state.docs.length - beforeCount);
     showToast(
       restoredDiff > 0
         ? `Recovered ${restoredDiff} missing file(s) from Cloud Backup Snapshots!`
         : `Merged ${unionDocs.length} snapshot file(s) — all backup items are now in your vault.`
     );
+    hydrateCloudDocsInBackground(cfg, userK, state.docs, runtime.currentUser.passHash);
     void syncVaultToCloud(true, { force: true });
   } catch (err: any) {
     showToast('Backup snapshot recovery failed: ' + err.message, true);
@@ -1531,11 +1630,7 @@ export async function executeCloudRecovery(): Promise<void> {
     saveCloudConfig(cfg);
 
     if (Array.isArray(decrypted.docs)) {
-      const hydrated =
-        prov === 'cloudflare'
-          ? await hydrateCloudDocsFromKv(cfg, userK, decrypted.docs, hash, authToken)
-          : decrypted.docs;
-      for (const doc of hydrated) {
+      for (const doc of decrypted.docs) {
         doc.userKey = userK;
         await dbPutDoc(doc, hash);
       }
@@ -1547,7 +1642,10 @@ export async function executeCloudRecovery(): Promise<void> {
     localStorage.setItem(LS_REMEMBER, userK);
 
     closeGateRecoverModal();
-    await uiHooks.enterApp();
+    await uiHooks.enterApp({ skipInitialPull: prov === 'cloudflare' });
+    if (prov === 'cloudflare' && Array.isArray(decrypted.docs) && decrypted.docs.length > 0) {
+      hydrateCloudDocsInBackground(cfg, userK, state.docs, hash, authToken);
+    }
     showToast(`Connected to Cloud! Restored ${decrypted.docs ? decrypted.docs.length : 0} files.`);
   } catch (err: any) {
     errEl.textContent = err.message || 'Invalid credentials or connection error.';
@@ -1615,22 +1713,21 @@ export async function checkAndAutoSyncOnOpen(): Promise<void> {
         await syncVaultToCloud(true, { force: true });
         showToast('Restored ' + localDocs.length + ' local file(s) to Cloud!');
       } else if (cloudDocs.length > 0 || cloudTrash.length > 0) {
-        const hydratedCloud =
-          prov === 'cloudflare'
-            ? await hydrateCloudDocsFromKv(cfg, userK, cloudDocs, runtime.currentUser.passHash)
-            : cloudDocs;
         await reconcileWithCloudDocs(
           userK,
-          hydratedCloud,
+          cloudDocs,
           false,
           cloudDeletedIds,
           cloudTrash
         );
         localStorage.setItem(LS_LAST_SYNC, new Date(cloudTime || Date.now()).toISOString());
-        if (hydratedCloud.length > 0) {
+        if (cloudDocs.length > 0) {
           showToast(
-            'Synced from Cloud (' + hydratedCloud.length + ' ' + (hydratedCloud.length === 1 ? 'file' : 'files') + ')'
+            'Synced from Cloud (' + cloudDocs.length + ' ' + (cloudDocs.length === 1 ? 'file' : 'files') + ')'
           );
+        }
+        if (prov === 'cloudflare') {
+          hydrateCloudDocsInBackground(cfg, userK, state.docs, runtime.currentUser.passHash);
         }
         if (runtime.vaultHasPendingLocalChanges) {
           void syncVaultToCloud(true, { force: true });

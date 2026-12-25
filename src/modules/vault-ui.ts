@@ -520,10 +520,11 @@ export function updateInspector(doc: VaultDoc | null): void {
 
   const encEl = document.getElementById('insp-encryption');
   if (encEl) {
-    const isBlobOnly = doc.fileBlob instanceof Blob || doc.localOnly;
+    const isCloudSynced = Boolean(doc.kvStored || doc.r2Key);
+    const isBlobOnly = !isCloudSynced && (doc.fileBlob instanceof Blob || doc.localOnly);
     const span = encEl.querySelector('span');
     if (span) {
-      span.textContent = isBlobOnly ? (doc.r2Key ? 'R2 Encrypted' : 'Local Device') : 'AES-256-GCM';
+      span.textContent = doc.r2Key ? 'R2 Encrypted' : isBlobOnly ? 'Local Device' : 'AES-256-GCM';
     }
     encEl.style.color = isBlobOnly ? 'var(--primary)' : 'var(--ok)';
   }
@@ -552,6 +553,15 @@ export function updateInspector(doc: VaultDoc | null): void {
         '<img src="' +
         fileUrl +
         '" decoding="async" style="width:100%; height:100%; object-fit:cover; border-radius:var(--radius-m);">';
+    } else if (!fileUrl && doc.kvStored && doc.kvFileId && doc.fileType && doc.fileType.startsWith('image/')) {
+      box.innerHTML =
+        '<div style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; width:100%; height:100%; color:var(--text-dim); font-size:12px;"><span>Fetching image from Cloud...</span></div>';
+      void ensureDocHydrated(doc).then((h) => {
+        if (h && getDocMediaUrl(h) && runtime.currentSelectedDocId === doc.id) {
+          runtime.lastInspectorPreviewKey = null;
+          updateInspector(h);
+        }
+      });
     } else if (isDocVideo) {
       box.innerHTML =
         '<div id="insp-video-mount" onclick="event.stopPropagation(); mountInspectorInlineVideo(\'' +
@@ -1171,6 +1181,9 @@ export async function bulkDownloadZip(): Promise<void> {
   const usedNames = new Set<string>();
   const entries = [];
   for (const d of targets) {
+    if (!(d.fileBlob instanceof Blob) && !getDocMediaUrl(d) && d.kvStored && d.kvFileId) {
+      await ensureDocHydrated(d);
+    }
     let bytes: Uint8Array | null = null;
     if (d.fileBlob instanceof Blob) {
       bytes = new Uint8Array(await d.fileBlob.arrayBuffer());
@@ -2194,6 +2207,23 @@ export function openFullscreenPreview(id?: string): void {
   const iconEl = document.getElementById('lightbox-icon');
 
   if (bodyEl) {
+    if (!fileUrl && doc.kvStored && doc.kvFileId) {
+      if (iconEl) iconEl.innerHTML = ICONS.all || '📄';
+      bodyEl.innerHTML =
+        '<div style="padding:28px; text-align:center; color:var(--text-dim); font-size:14px;">Fetching encrypted file from Cloud...</div>';
+      document.getElementById('preview-lightbox')?.classList.add('show');
+      setBodyModalLock(true);
+      void ensureDocHydrated(doc).then((h) => {
+        if (state.detailId !== doc.id) return;
+        if (h && getDocMediaUrl(h)) {
+          openFullscreenPreview(doc.id);
+        } else if (bodyEl) {
+          bodyEl.innerHTML =
+            '<div style="padding:24px; text-align:center; color:var(--bad);">Could not download file from Cloud right now. Check your connection and try again.</div>';
+        }
+      });
+      return;
+    }
     if (isImg) {
       if (iconEl) iconEl.innerHTML = ICONS.img || '🖼️';
       bodyEl.innerHTML =
