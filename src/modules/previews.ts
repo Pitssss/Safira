@@ -98,6 +98,275 @@ export function isCsvDoc(doc: VaultDoc | null | undefined): boolean {
   return mime === 'text/csv' || /\.csv(\b|$)/i.test(fname);
 }
 
+export function isDocxDoc(doc: VaultDoc | null | undefined): boolean {
+  if (!doc) return false;
+  const mime = (doc.fileType || (doc.fileBlob && doc.fileBlob.type) || '').toLowerCase();
+  const fname = ((doc.fileName || '') + ' ' + (doc.name || '') + ' ' + (doc.title || '')).toLowerCase();
+  if (mime.includes('wordprocessingml') || mime.includes('officedocument.wordprocessingml')) return true;
+  if (/\.docx(\b|$)/i.test(fname)) return true;
+  return false;
+}
+
+export function isExcelDoc(doc: VaultDoc | null | undefined): boolean {
+  if (!doc) return false;
+  const mime = (doc.fileType || (doc.fileBlob && doc.fileBlob.type) || '').toLowerCase();
+  const fname = ((doc.fileName || '') + ' ' + (doc.name || '') + ' ' + (doc.title || '')).toLowerCase();
+  if (
+    mime.includes('spreadsheetml') ||
+    mime.includes('ms-excel') ||
+    mime.includes('oasis.opendocument.spreadsheet')
+  ) {
+    return true;
+  }
+  if (/\.(xlsx|xls|xlsm|xlsb|ods)(\b|$)/i.test(fname)) return true;
+  return false;
+}
+
+export async function readDocAsArrayBuffer(
+  doc: VaultDoc | null | undefined
+): Promise<ArrayBuffer | null> {
+  if (!doc) return null;
+  if (!(doc.fileBlob instanceof Blob) && !getDocMediaUrl(doc) && doc.kvStored && doc.kvFileId) {
+    await ensureDocHydrated(doc);
+  }
+  if (doc.fileBlob instanceof Blob) {
+    return await doc.fileBlob.arrayBuffer();
+  }
+  const url = getDocMediaUrl(doc);
+  if (!url) return null;
+  if (url.startsWith('data:')) {
+    const bytes = dataUrlToUint8Array(url);
+    if (bytes) {
+      return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+    }
+  }
+  try {
+    return await (await fetch(url)).arrayBuffer();
+  } catch {
+    return null;
+  }
+}
+
+function excelColLabel(index: number): string {
+  let n = index;
+  let label = '';
+  while (n >= 0) {
+    label = String.fromCharCode((n % 26) + 65) + label;
+    n = Math.floor(n / 26) - 1;
+  }
+  return label;
+}
+
+function applyDocxScale(mountEl: HTMLElement, zoom: number): void {
+  const wrapper = mountEl.querySelector<HTMLElement>('.safira-docx-wrapper');
+  if (!wrapper) return;
+  const firstPage = wrapper.querySelector<HTMLElement>('section.safira-docx');
+  const pageW = firstPage ? firstPage.offsetWidth || 794 : 794;
+  const availW = Math.max(240, (mountEl.clientWidth || 640) - 28);
+  const baseFit = Math.min(1, Math.max(0.32, availW / pageW));
+  const finalScale = Math.max(0.25, Math.min(2.5, baseFit * zoom));
+
+  wrapper.style.transformOrigin = 'top center';
+  wrapper.style.transform = finalScale === 1 ? 'none' : `scale(${finalScale.toFixed(3)})`;
+
+  const stage = mountEl.querySelector<HTMLElement>('.cs-docx-stage');
+  if (stage) {
+    const rawH = wrapper.scrollHeight || 600;
+    stage.style.height = Math.ceil(rawH * finalScale + 16) + 'px';
+  }
+}
+
+export async function renderDocxViewer(
+  mountEl: HTMLElement | null,
+  doc: VaultDoc,
+  isFullscreen: boolean,
+  zoomScale?: number
+): Promise<void> {
+  if (!mountEl || !doc) return;
+  const zoom = zoomScale || 1.0;
+  const zoomLbl = isFullscreen ? document.getElementById('docx-zoom-label') : null;
+  const infoEl = isFullscreen ? document.getElementById('docx-page-info') : null;
+  if (zoomLbl) zoomLbl.textContent = Math.round(zoom * 100) + '%';
+
+  mountEl.innerHTML =
+    '<div style="padding:28px; color:var(--text-dim); text-align:center; font-size:13px;">Loading Word document...</div>';
+
+  try {
+    const buf = await readDocAsArrayBuffer(doc);
+    if (!document.body.contains(mountEl)) return;
+    if (!buf || buf.byteLength === 0) {
+      mountEl.innerHTML =
+        `<div style="padding:28px; text-align:center; color:var(--text-dim);"><p style="margin:0 0 12px 0;">Unable to read Word document data.</p><button class="btn btn-primary" onclick="downloadDoc('${doc.id}')">⬇ Download File</button></div>`;
+      return;
+    }
+
+    const docxPreview = await import('docx-preview');
+    if (!document.body.contains(mountEl)) return;
+
+    mountEl.innerHTML = '';
+    const stage = document.createElement('div');
+    stage.className = 'cs-docx-stage';
+    mountEl.appendChild(stage);
+
+    await docxPreview.renderAsync(buf, stage, undefined, {
+      className: 'safira-docx',
+      inWrapper: true,
+      ignoreWidth: false,
+      ignoreHeight: false,
+      ignoreFonts: false,
+      breakPages: true,
+      useBase64URL: true,
+    });
+    if (!document.body.contains(mountEl)) return;
+
+    const pages = stage.querySelectorAll('section.safira-docx');
+    if (infoEl) {
+      const count = pages.length || 1;
+      infoEl.textContent = `${count} page${count !== 1 ? 's' : ''}`;
+    }
+    requestAnimationFrame(() => applyDocxScale(mountEl, zoom));
+  } catch (err) {
+    console.warn('DOCX preview failed:', err);
+    if (!document.body.contains(mountEl)) return;
+    mountEl.innerHTML =
+      `<div style="padding:28px; text-align:center; color:var(--text);"><div style="font-size:34px; margin-bottom:10px;">📄</div><p style="margin:0 0 12px 0; font-size:13.5px; color:var(--text-dim);">Could not preview this Word document inline. It may be corrupted or an older binary .doc format.</p><button class="btn btn-primary" onclick="downloadDoc('${doc.id}')">⬇ Download File</button></div>`;
+  }
+}
+
+export function changeDocxPreviewZoom(_docId: string, delta: number): void {
+  runtime.currentDocxZoom = Math.max(
+    0.5,
+    Math.min(2.0, Math.round(((runtime.currentDocxZoom || 1.0) + delta) * 100) / 100)
+  );
+  const zoomLbl = document.getElementById('docx-zoom-label');
+  if (zoomLbl) zoomLbl.textContent = Math.round(runtime.currentDocxZoom * 100) + '%';
+  const mount = document.getElementById('lightbox-docx-mount');
+  if (mount) applyDocxScale(mount, runtime.currentDocxZoom);
+}
+
+export async function renderExcelViewer(
+  mountEl: HTMLElement | null,
+  doc: VaultDoc,
+  isFullscreen: boolean
+): Promise<void> {
+  if (!mountEl || !doc) return;
+  const infoEl = isFullscreen ? document.getElementById('excel-sheet-info') : null;
+  const tabsHost = isFullscreen ? document.getElementById('excel-sheet-tabs') : null;
+
+  mountEl.innerHTML =
+    '<div style="padding:28px; color:var(--text-dim); text-align:center; font-size:13px;">Loading Excel spreadsheet...</div>';
+
+  try {
+    const buf = await readDocAsArrayBuffer(doc);
+    if (!document.body.contains(mountEl)) return;
+    if (!buf || buf.byteLength === 0) {
+      mountEl.innerHTML =
+        `<div style="padding:28px; text-align:center; color:var(--text-dim);"><p style="margin:0 0 12px 0;">Unable to read spreadsheet data.</p><button class="btn btn-primary" onclick="downloadDoc('${doc.id}')">⬇ Download File</button></div>`;
+      return;
+    }
+
+    const XLSX = await import('xlsx');
+    if (!document.body.contains(mountEl)) return;
+
+    const wb = XLSX.read(new Uint8Array(buf), { type: 'array' });
+    const sheetNames = wb.SheetNames || [];
+    if (sheetNames.length === 0) {
+      mountEl.innerHTML =
+        '<div style="padding:28px; text-align:center; color:var(--text-dim);">This workbook contains no sheets.</div>';
+      return;
+    }
+
+    const MAX_ROWS = 500;
+    const MAX_COLS = 50;
+
+    let inlineTabsBar: HTMLElement | null = null;
+    const tableHost = document.createElement('div');
+    tableHost.className = 'cs-excel-viewport';
+
+    mountEl.innerHTML = '';
+    if (!isFullscreen && sheetNames.length > 1) {
+      inlineTabsBar = document.createElement('div');
+      inlineTabsBar.className = 'cs-excel-tabs cs-excel-tabs-inline';
+      mountEl.appendChild(inlineTabsBar);
+    }
+    mountEl.appendChild(tableHost);
+
+    const renderSheet = (sheetIdx: number) => {
+      const sheetName = sheetNames[sheetIdx];
+      const ws = wb.Sheets[sheetName];
+      const rows = (XLSX.utils.sheet_to_json(ws, {
+        header: 1,
+        raw: false,
+        defval: '',
+      }) as unknown[][]) || [];
+
+      const totalRows = rows.length;
+      const truncatedRows = totalRows > MAX_ROWS;
+      const visibleRows = rows.slice(0, MAX_ROWS);
+      let maxCols = 0;
+      for (const r of visibleRows) {
+        if (Array.isArray(r) && r.length > maxCols) maxCols = r.length;
+      }
+      const truncatedCols = maxCols > MAX_COLS;
+      const colCount = Math.min(Math.max(maxCols, 1), MAX_COLS);
+
+      if (infoEl) {
+        infoEl.textContent = `${totalRows} row${totalRows !== 1 ? 's' : ''} × ${maxCols} col${maxCols !== 1 ? 's' : ''} · ${sheetNames.length} sheet${sheetNames.length !== 1 ? 's' : ''}`;
+      }
+
+      if (visibleRows.length === 0) {
+        tableHost.innerHTML =
+          '<div style="padding:24px; text-align:center; color:var(--text-dim); font-size:13px;">This sheet is empty.</div>';
+      } else {
+        const colHeads = Array.from({ length: colCount }, (_, c) => {
+          return `<th class="cs-excel-col-head">${excelColLabel(c)}</th>`;
+        }).join('');
+        const bodyRows = visibleRows
+          .map((row, rIdx) => {
+            const cells = Array.from({ length: colCount }, (_, c) => {
+              const val = Array.isArray(row) && row[c] !== undefined && row[c] !== null ? row[c] : '';
+              return `<td>${escapeHtml(String(val))}</td>`;
+            }).join('');
+            return `<tr><th class="cs-excel-row-num">${rIdx + 1}</th>${cells}</tr>`;
+          })
+          .join('');
+        const truncNote =
+          truncatedRows || truncatedCols
+            ? `<div class="cs-excel-trunc-note">Showing first ${visibleRows.length} of ${totalRows} rows and ${colCount} of ${maxCols} columns. Download the file to view everything.</div>`
+            : '';
+        tableHost.innerHTML = `<div class="cs-excel-table-wrap"><table class="cs-excel-table"><thead><tr><th class="cs-excel-corner"></th>${colHeads}</tr></thead><tbody>${bodyRows}</tbody></table></div>${truncNote}`;
+      }
+
+      const activeTabContainer = tabsHost || inlineTabsBar;
+      if (activeTabContainer) {
+        activeTabContainer.querySelectorAll('.cs-excel-tab').forEach((btn, i) => {
+          btn.classList.toggle('active', i === sheetIdx);
+        });
+      }
+    };
+
+    const tabContainer = tabsHost || inlineTabsBar;
+    if (tabContainer) {
+      tabContainer.innerHTML = '';
+      sheetNames.forEach((name, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'cs-excel-tab' + (idx === 0 ? ' active' : '');
+        btn.textContent = name;
+        btn.onclick = () => renderSheet(idx);
+        tabContainer.appendChild(btn);
+      });
+    }
+
+    renderSheet(0);
+  } catch (err) {
+    console.warn('Excel preview failed:', err);
+    if (!document.body.contains(mountEl)) return;
+    mountEl.innerHTML =
+      `<div style="padding:28px; text-align:center; color:var(--text);"><div style="font-size:34px; margin-bottom:10px;">📊</div><p style="margin:0 0 12px 0; font-size:13.5px; color:var(--text-dim);">Could not preview this spreadsheet inline.</p><button class="btn btn-primary" onclick="downloadDoc('${doc.id}')">⬇ Download File</button></div>`;
+  }
+}
+
 export async function readDocAsText(doc: VaultDoc | null | undefined): Promise<string> {
   if (!doc) return '';
   if (doc.fileBlob instanceof Blob) return await doc.fileBlob.text();

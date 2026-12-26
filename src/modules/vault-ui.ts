@@ -30,6 +30,8 @@ import {
   getVideoThumbnailUrl,
   isAudioDoc,
   isCsvDoc,
+  isDocxDoc,
+  isExcelDoc,
   isJsonDoc,
   isMarkdownDoc,
   isPdfDoc,
@@ -37,6 +39,8 @@ import {
   mountPlayableVideo,
   readDocAsText,
   renderCsvTable,
+  renderDocxViewer,
+  renderExcelViewer,
   renderExpiryBanner,
   renderPdfViewer,
   renderSafeMarkdown,
@@ -447,8 +451,11 @@ export function getFileTypeMeta(doc: VaultDoc | null | undefined): FileTypeMeta 
   if (mime === 'application/pdf' || ext === 'pdf') {
     return { type: 'pdf', kind: 'pdf', label: 'PDF', cls: 'pdf', color: '#EF4444', bg: 'rgba(239, 68, 68, 0.14)' };
   }
-  if (['xls', 'xlsx', 'csv'].includes(ext) || mime.includes('spreadsheet') || mime.includes('csv')) {
+  if (['xls', 'xlsx', 'xlsm', 'xlsb', 'ods', 'csv'].includes(ext) || mime.includes('spreadsheet') || mime.includes('ms-excel') || mime.includes('csv')) {
     return { type: 'sheet', kind: 'sheet', label: ext.toUpperCase() || 'XLS', cls: 'sheet', color: '#10B981', bg: 'rgba(16, 185, 129, 0.14)' };
+  }
+  if (['doc', 'docx'].includes(ext) || mime.includes('wordprocessingml') || mime === 'application/msword') {
+    return { type: 'doc', kind: 'doc', label: ext ? ext.toUpperCase() : 'DOCX', cls: 'doc', color: '#2563EB', bg: 'rgba(37, 99, 235, 0.14)' };
   }
   if (['zip', 'rar', '7z', 'tar', 'gz'].includes(ext) || mime.includes('zip')) {
     return { type: 'zip', kind: 'zip', label: ext.toUpperCase() || 'ZIP', cls: 'zip', color: '#F59E0B', bg: 'rgba(245, 158, 11, 0.14)' };
@@ -592,6 +599,24 @@ export function updateInspector(doc: VaultDoc | null): void {
         '<img src="' +
         pdfThumb +
         '" decoding="async" style="width:100%; height:100%; object-fit:contain; padding:6px; background:var(--bg); border-radius:var(--radius-m);">';
+    } else if (isDocxDoc(doc) || isExcelDoc(doc)) {
+      const isSheet = isExcelDoc(doc);
+      box.innerHTML =
+        '<div onclick="event.stopPropagation(); openFullscreenPreview();" style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:9px; width:100%; height:100%; cursor:pointer; background:radial-gradient(circle at 50% 35%, ' +
+        fMeta.bg +
+        ', transparent 70%);"><div style="width:52px; height:52px; border-radius:14px; background:' +
+        fMeta.bg +
+        '; border:1.5px solid ' +
+        fMeta.color +
+        '40; display:flex; align-items:center; justify-content:center; color:' +
+        fMeta.color +
+        '; box-shadow:0 6px 18px ' +
+        fMeta.color +
+        '25;"><span style="font-size:12.5px; font-weight:800; font-family:\'Plus Jakarta Sans\',sans-serif; letter-spacing:0.5px;">' +
+        fMeta.label +
+        '</span></div><span style="font-size:11.5px; font-weight:600; color:var(--text-dim);">' +
+        (isSheet ? 'Click to preview Spreadsheet' : 'Click to preview Word document') +
+        '</span></div>';
     } else {
       box.innerHTML =
         '<div style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; width:100%; height:100%; background:radial-gradient(circle at 50% 35%, ' +
@@ -2089,6 +2114,8 @@ export function openDetail(id: string): void {
 
     const isImg = (doc.fileType && doc.fileType.startsWith('image/')) || fileUrl.startsWith('data:image/');
     const isPdf = isPdfDoc(doc);
+    const isDocx = isDocxDoc(doc);
+    const isExcel = isExcelDoc(doc);
     const isVideo = isVideoDoc(doc);
     const isAudio = isAudioDoc(doc);
 
@@ -2110,6 +2137,26 @@ export function openDetail(id: string): void {
           </div>
         </div>`;
       void renderPdfViewer(document.getElementById('detail-pdf-mount'), doc, false);
+    } else if (isDocx) {
+      fileBox.innerHTML = `
+        <div style="width:100%; display:flex; flex-direction:column; padding:4px 0;">
+          <div id="detail-docx-mount" class="cs-docx-viewport" style="width:100%; height:320px;">Loading Word document...</div>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; gap:8px; flex-wrap:wrap;">
+            <span style="font-size:12px; color:var(--text-faint);">📄 Word Document Preview</span>
+            <button class="btn btn-ghost" style="font-size:12px; padding:4px 10px;" onclick="openFullscreenPreview()">⛶ Fullscreen Word</button>
+          </div>
+        </div>`;
+      void renderDocxViewer(document.getElementById('detail-docx-mount'), doc, false);
+    } else if (isExcel) {
+      fileBox.innerHTML = `
+        <div style="width:100%; display:flex; flex-direction:column; padding:4px 0;">
+          <div id="detail-excel-mount" class="cs-excel-host" style="width:100%; height:320px;">Loading Excel spreadsheet...</div>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; gap:8px; flex-wrap:wrap;">
+            <span style="font-size:12px; color:var(--text-faint);">📊 Excel Spreadsheet Preview</span>
+            <button class="btn btn-ghost" style="font-size:12px; padding:4px 10px;" onclick="openFullscreenPreview()">⛶ Fullscreen Sheet</button>
+          </div>
+        </div>`;
+      void renderExcelViewer(document.getElementById('detail-excel-mount'), doc, false);
     } else if (isVideo) {
       fileBox.innerHTML = `
         <div style="width:100%; display:flex; flex-direction:column; align-items:center; padding:4px 0;">
@@ -2192,6 +2239,8 @@ export function openFullscreenPreview(id?: string): void {
 
   const isImg = fileUrl && ((doc.fileType && doc.fileType.startsWith('image/')) || fileUrl.startsWith('data:image/'));
   const isPdf = isPdfDoc(doc);
+  const isDocx = isDocxDoc(doc);
+  const isExcel = isExcelDoc(doc);
   const isVideo = isVideoDoc(doc);
   const isAudio = isAudioDoc(doc);
   const isMd = isMarkdownDoc(doc);
@@ -2251,6 +2300,35 @@ export function openFullscreenPreview(id?: string): void {
       `;
       runtime.currentPdfZoom = 1.0;
       void renderPdfViewer(document.getElementById('lightbox-pdf-mount'), doc, true, runtime.currentPdfZoom);
+    } else if (isDocx) {
+      if (iconEl) iconEl.innerHTML = ICONS.pdf || '📄';
+      bodyEl.innerHTML = `
+        <div style="width:100%; height:100%; display:flex; flex-direction:column; border-radius:8px; overflow:hidden; border:1px solid var(--border); background:var(--surface);">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 14px; background:var(--surface-2); border-bottom:1px solid var(--border); flex-shrink:0; flex-wrap:wrap;">
+            <span id="docx-page-info" style="font-size:12.5px; color:var(--text-dim); font-weight:500;">Loading Word document...</span>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <button type="button" class="btn btn-ghost" onclick="changeDocxPreviewZoom('${doc.id}', -0.25)" style="padding:4px 10px; font-size:12px;" title="Zoom out">−</button>
+              <span id="docx-zoom-label" style="font-size:12px; min-width:44px; text-align:center; color:var(--text); font-weight:600;">100%</span>
+              <button type="button" class="btn btn-ghost" onclick="changeDocxPreviewZoom('${doc.id}', 0.25)" style="padding:4px 10px; font-size:12px;" title="Zoom in">+</button>
+            </div>
+          </div>
+          <div id="lightbox-docx-mount" class="cs-docx-viewport" style="flex:1; min-height:0; border-radius:0;">Loading Word document...</div>
+        </div>
+      `;
+      runtime.currentDocxZoom = 1.0;
+      void renderDocxViewer(document.getElementById('lightbox-docx-mount'), doc, true, runtime.currentDocxZoom);
+    } else if (isExcel) {
+      if (iconEl) iconEl.innerHTML = '📊';
+      bodyEl.innerHTML = `
+        <div style="width:100%; height:100%; display:flex; flex-direction:column; border-radius:8px; overflow:hidden; border:1px solid var(--border); background:var(--surface);">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 14px; background:var(--surface-2); border-bottom:1px solid var(--border); flex-shrink:0; flex-wrap:wrap;">
+            <div id="excel-sheet-tabs" class="cs-excel-tabs"></div>
+            <span id="excel-sheet-info" style="font-size:12px; color:var(--text-dim); font-weight:500; white-space:nowrap;">Loading sheet...</span>
+          </div>
+          <div id="lightbox-excel-mount" class="cs-excel-host" style="flex:1; min-height:0;">Loading Excel spreadsheet...</div>
+        </div>
+      `;
+      void renderExcelViewer(document.getElementById('lightbox-excel-mount'), doc, true);
     } else if (isVideo) {
       if (iconEl) iconEl.innerHTML = '🎬';
       bodyEl.innerHTML =

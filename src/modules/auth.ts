@@ -1336,15 +1336,15 @@ export function registerServiceWorker(): void {
   if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
     window.addEventListener('load', () => {
       navigator.serviceWorker
-        .register('./sw.js?v=11')
+        .register('./sw.js?v=12')
         .then((reg) => {
           reg.update().catch(() => {});
         })
         .catch(() => {});
     });
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!sessionStorage.getItem('safira_sw_v11_reloaded')) {
-        sessionStorage.setItem('safira_sw_v11_reloaded', '1');
+      if (!sessionStorage.getItem('safira_sw_v12_reloaded')) {
+        sessionStorage.setItem('safira_sw_v12_reloaded', '1');
         window.location.reload();
       }
     });

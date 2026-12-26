@@ -55,6 +55,7 @@ import {
   testCloudflareConnection,
 } from './modules/cloud';
 import {
+  changeDocxPreviewZoom,
   changePdfPreviewZoom,
   dismissExpiryBanner,
   mountInspectorInlineVideo,
@@ -175,6 +176,7 @@ Object.assign(window, {
   executeCloudRecovery,
 
   // Previews & Alerts
+  changeDocxPreviewZoom,
   changePdfPreviewZoom,
   mountInspectorInlineVideo,
   dismissExpiryBanner,

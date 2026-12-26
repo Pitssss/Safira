@@ -1981,3 +1981,166 @@
     border-color: rgba(29, 47, 143, 0.12);
     box-shadow: var(--shadow-sm);
   }
+
+  /* ================= DOCX & EXCEL INLINE VIEWERS ================= */
+  .cs-docx-viewport {
+    width: 100%;
+    overflow: auto;
+    padding: 14px 10px;
+    background: #141821;
+    border-radius: 8px;
+  }
+  :root[data-theme="light"] .cs-docx-viewport {
+    background: #E8EEF8;
+  }
+  .cs-docx-stage {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    width: 100%;
+    min-height: 100%;
+    position: relative;
+  }
+  .cs-docx-viewport .safira-docx-wrapper {
+    background: transparent !important;
+    padding: 0 !important;
+    display: flex !important;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    flex-shrink: 0;
+  }
+  .cs-docx-viewport section.safira-docx {
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35) !important;
+    border-radius: 4px;
+    margin: 0 !important;
+  }
+  :root[data-theme="light"] .cs-docx-viewport section.safira-docx {
+    box-shadow: 0 10px 26px rgba(15, 27, 69, 0.14), 0 0 0 1px rgba(29, 47, 143, 0.08) !important;
+  }
+
+  .cs-excel-host {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
+    background: var(--surface);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .cs-excel-viewport {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .cs-excel-tabs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    max-width: 100%;
+    scrollbar-width: thin;
+  }
+  .cs-excel-tabs-inline {
+    padding: 6px 8px;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .cs-excel-tab {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-dim);
+    border-radius: 7px;
+    padding: 4px 11px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: all 0.14s ease;
+  }
+  .cs-excel-tab:hover {
+    color: var(--text);
+    border-color: var(--primary);
+  }
+  .cs-excel-tab.active {
+    background: var(--primary);
+    color: #FFFFFF;
+    border-color: var(--primary);
+  }
+  .cs-excel-table-wrap {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    background: var(--surface);
+  }
+  .cs-excel-table {
+    border-collapse: separate;
+    border-spacing: 0;
+    width: max-content;
+    min-width: 100%;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+  }
+  .cs-excel-table th,
+  .cs-excel-table td {
+    border-right: 1px solid var(--border-soft);
+    border-bottom: 1px solid var(--border-soft);
+    padding: 6px 10px;
+    text-align: left;
+    white-space: pre-wrap;
+    max-width: 280px;
+    word-break: break-word;
+  }
+  .cs-excel-corner,
+  .cs-excel-col-head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--surface-2);
+    color: var(--text-dim);
+    font-weight: 700;
+    font-size: 11px;
+    text-align: center !important;
+    border-bottom: 1px solid var(--border) !important;
+  }
+  .cs-excel-corner {
+    left: 0;
+    z-index: 3;
+    min-width: 38px;
+  }
+  .cs-excel-row-num {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--surface-2);
+    color: var(--text-faint);
+    font-weight: 600;
+    font-size: 11px;
+    text-align: center !important;
+    min-width: 38px;
+    user-select: none;
+  }
+  .cs-excel-table tbody tr:nth-child(even) td {
+    background: rgba(255, 255, 255, 0.025);
+  }
+  :root[data-theme="light"] .cs-excel-table tbody tr:nth-child(even) td {
+    background: #F6F9FF;
+  }
+  .cs-excel-table tbody tr:hover td {
+    background: rgba(37, 83, 232, 0.06);
+  }
+  .cs-excel-trunc-note {
+    padding: 7px 12px;
+    font-size: 11.5px;
+    color: var(--text-dim);
+    background: var(--surface-2);
+    border-top: 1px solid var(--border);
+    text-align: center;
+    flex-shrink: 0;
+  }

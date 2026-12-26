@@ -17,5 +17,10 @@
     "typescript": "^5.8.2",
     "vite": "^6.2.5",
     "wrangler": "^4.151.2"
+  },
+  "dependencies": {
+    "docx-preview": "^0.4.1",
+    "jszip": "^3.10.2",
+    "xlsx": "^0.18.5"
   }
 }

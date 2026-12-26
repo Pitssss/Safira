@@ -37,6 +37,7 @@ export const runtime = {
   currentRecProvider: 'cloudflare',
   currentInspectorTab: 'details',
   currentPdfZoom: 1.0,
+  currentDocxZoom: 1.0,
   pdfjsLoadRetryScheduled: false,
   pdfjsRetryAttempts: 0,
   deferredPrompt: null as any,
