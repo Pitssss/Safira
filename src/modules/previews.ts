@@ -887,9 +887,12 @@ export async function getVideoThumbnailUrl(doc: VaultDoc): Promise<string | null
         v.playsInline = true;
         v.preload = 'metadata';
         let done = false;
+        let candidateIdx = 0;
+        let candidates: number[] = [];
         const finish = (val: string | null) => {
           if (done) return;
           done = true;
+          clearTimeout(timeout);
           try {
             v.pause();
             v.removeAttribute('src');
@@ -897,10 +900,40 @@ export async function getVideoThumbnailUrl(doc: VaultDoc): Promise<string | null
           } catch {}
           resolve(val);
         };
-        const timeout = setTimeout(() => finish(null), 5000);
+        const timeout = setTimeout(() => finish(null), 8000);
+
+        const computeAvgLuma = (ctx: CanvasRenderingContext2D, w: number, h: number): number => {
+          try {
+            const sampleW = Math.min(w, 64);
+            const sampleH = Math.min(h, 48);
+            const imgData = ctx.getImageData(0, 0, sampleW, sampleH).data;
+            let sum = 0;
+            const pixels = imgData.length / 4;
+            for (let i = 0; i < imgData.length; i += 4) {
+              sum += 0.299 * imgData[i] + 0.587 * imgData[i + 1] + 0.114 * imgData[i + 2];
+            }
+            return pixels > 0 ? sum / pixels : 255;
+          } catch {
+            return 255;
+          }
+        };
+
+        const seekNext = () => {
+          if (done) return;
+          if (candidateIdx >= candidates.length) {
+            finish(null);
+            return;
+          }
+          const targetTime = candidates[candidateIdx++];
+          try {
+            v.currentTime = targetTime;
+          } catch {
+            capture();
+          }
+        };
 
         const capture = () => {
-          clearTimeout(timeout);
+          if (done) return;
           try {
             const w = v.videoWidth || 320;
             const h = v.videoHeight || 180;
@@ -910,24 +943,30 @@ export async function getVideoThumbnailUrl(doc: VaultDoc): Promise<string | null
             canvas.height = Math.max(1, Math.round(h * scale));
             const ctx = canvas.getContext('2d')!;
             ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
-            finish(canvas.toDataURL('image/jpeg', 0.72));
+            const luma = computeAvgLuma(ctx, canvas.width, canvas.height);
+            if (luma < 18 && candidateIdx < candidates.length) {
+              seekNext();
+              return;
+            }
+            finish(canvas.toDataURL('image/jpeg', 0.78));
           } catch {
             finish(null);
           }
         };
 
         v.onloadeddata = () => {
-          try {
-            v.currentTime = Math.min(0.4, v.duration && isFinite(v.duration) ? v.duration * 0.1 : 0.1);
-          } catch {
-            capture();
-          }
+          const dur = v.duration && isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
+          candidates =
+            dur > 3
+              ? [Math.min(Math.max(dur * 0.2, 2.0), dur - 0.5), dur * 0.45, dur * 0.68, 0.5]
+              : dur > 0.6
+                ? [dur * 0.35, dur * 0.65, 0.1]
+                : [0.1];
+          candidateIdx = 0;
+          seekNext();
         };
         v.onseeked = capture;
-        v.onerror = () => {
-          clearTimeout(timeout);
-          finish(null);
-        };
+        v.onerror = () => finish(null);
         v.src = playUrl;
       });
 

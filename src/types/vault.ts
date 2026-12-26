@@ -15,6 +15,28 @@ export interface VaultFolder {
   isDefault?: boolean;
 }
 
+export interface VaultDeviceSession {
+  id: string;
+  label: string;
+  os: string;
+  browser: string;
+  lastActiveAt: string;
+  createdAt: string;
+}
+
+export interface VaultDocVersion {
+  id: string;
+  savedAt: string;
+  fileName?: string;
+  fileType?: string;
+  fileSize?: number;
+  fileDataUrl?: string | null;
+  kvFileId?: string;
+  kvChunkCount?: number;
+  kvStored?: boolean;
+  fileHash?: string;
+}
+
 export interface VaultUser {
   name: string;
   email?: string;
@@ -24,6 +46,8 @@ export interface VaultUser {
   passHash: string;
   passkeyId?: string;
   folders?: VaultFolder[];
+  devices?: VaultDeviceSession[];
+  revokedDeviceIds?: string[];
   _key?: string;
   [key: string]: unknown;
 }
@@ -61,6 +85,7 @@ export interface VaultDoc {
   kvChunkCount?: number;
   kvSyncedHash?: string;
   localOnly?: boolean;
+  versions?: VaultDocVersion[];
   _encPayload?: EncryptedLocalPayload;
   addedAt: string;
   editedAt?: string;

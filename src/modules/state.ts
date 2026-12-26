@@ -63,6 +63,7 @@ export const uiHooks = {
   showLogin: (_msg?: string) => {},
   updateInspector: (_doc: VaultDoc | null) => {},
   updateStorageWidget: () => {},
+  lockVault: async () => {},
 };
 
 let toastTimer: ReturnType<typeof setTimeout> | null = null;

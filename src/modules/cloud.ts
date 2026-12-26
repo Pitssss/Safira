@@ -9,8 +9,10 @@ import {
 } from './crypto';
 import {
   DEFAULT_CF_WORKER,
+  formatStorageBytes,
   KV_CHUNK_BYTES,
   LS_CLOUD_CONFIG,
+  LS_DEVICE_ID,
   LS_LAST_SYNC,
   LS_REMEMBER,
   LS_SESSION,
@@ -152,6 +154,161 @@ export async function syncR2LargeDoc(doc: VaultDoc): Promise<boolean> {
   return false;
 }
 
+/* --- Resumable Upload Progress Queue (Pause / Resume / Retry) --- */
+interface UploadTask {
+  docId: string;
+  name: string;
+  totalBytes: number;
+  uploadedBytes: number;
+  chunkCount: number;
+  completedChunks: Set<number>;
+  status: 'uploading' | 'paused' | 'failed' | 'done';
+  speedBps: number;
+  error?: string;
+  startedAt: number;
+  activeXhr?: XMLHttpRequest | null;
+  pauseRequested?: boolean;
+  lastLoaded: number;
+  lastTime: number;
+}
+
+const uploadTasks = new Map<string, UploadTask>();
+
+function renderUploadQueueUI(): void {
+  const host = document.getElementById('cs-upload-queue');
+  if (!host) return;
+  const items = Array.from(uploadTasks.values());
+  if (items.length === 0) {
+    host.style.display = 'none';
+    host.innerHTML = '';
+    return;
+  }
+  host.style.display = 'flex';
+  host.innerHTML = items
+    .map((t) => {
+      const pct = t.totalBytes > 0 ? Math.min(100, Math.round((t.uploadedBytes / t.totalBytes) * 100)) : 0;
+      const speedTxt =
+        t.status === 'uploading' && t.speedBps > 0
+          ? `${(t.speedBps / (1024 * 1024)).toFixed(1)} MB/s`
+          : t.status === 'paused'
+            ? 'Paused'
+            : t.status === 'failed'
+              ? 'Failed'
+              : t.status === 'done'
+                ? 'Synced'
+                : 'Uploading...';
+      const statusCls = t.status === 'done' ? 'ok' : t.status === 'failed' ? 'bad' : t.status === 'paused' ? 'warn' : '';
+      const controls =
+        t.status === 'uploading'
+          ? `<button type="button" class="cs-uq-btn" onclick="pauseCloudUpload('${t.docId}')">Pause</button>`
+          : t.status === 'paused'
+            ? `<button type="button" class="cs-uq-btn primary" onclick="resumeCloudUpload('${t.docId}')">Resume</button>`
+            : t.status === 'failed'
+              ? `<button type="button" class="cs-uq-btn primary" onclick="retryCloudUpload('${t.docId}')">Retry</button>`
+              : '';
+      return `
+        <div class="cs-uq-item ${statusCls}">
+          <div class="cs-uq-top">
+            <span class="cs-uq-name" title="${t.name.replace(/"/g, '&quot;')}">${t.name.replace(/</g, '&lt;')}</span>
+            <span class="cs-uq-pct">${pct}%</span>
+          </div>
+          <div class="cs-uq-bar"><div class="cs-uq-fill" style="width:${pct}%"></div></div>
+          <div class="cs-uq-foot">
+            <span class="cs-uq-meta">${formatStorageBytes(t.uploadedBytes)} / ${formatStorageBytes(t.totalBytes)} · ${speedTxt}</span>
+            <div class="cs-uq-actions">
+              ${controls}
+              <button type="button" class="cs-uq-btn" onclick="dismissCloudUpload('${t.docId}')" aria-label="Dismiss">✕</button>
+            </div>
+          </div>
+        </div>`;
+    })
+    .join('');
+}
+
+function putKvChunkWithProgress(
+  endpoint: string,
+  headers: Record<string, string>,
+  body: Uint8Array,
+  onProgress: (loaded: number) => void,
+  task: UploadTask | null
+): Promise<{ ok: boolean; status: number; aborted: boolean }> {
+  return new Promise((resolve) => {
+    const xhr = new XMLHttpRequest();
+    if (task) task.activeXhr = xhr;
+    xhr.open('PUT', endpoint);
+    Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress(e.loaded);
+    };
+    xhr.onload = () => {
+      if (task && task.activeXhr === xhr) task.activeXhr = null;
+      resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, aborted: false });
+    };
+    xhr.onerror = () => {
+      if (task && task.activeXhr === xhr) task.activeXhr = null;
+      resolve({ ok: false, status: 0, aborted: false });
+    };
+    xhr.onabort = () => {
+      if (task && task.activeXhr === xhr) task.activeXhr = null;
+      resolve({ ok: false, status: 0, aborted: true });
+    };
+    xhr.send(body as unknown as XMLHttpRequestBodyInit);
+  });
+}
+
+export function pauseCloudUpload(docId: string): void {
+  const t = uploadTasks.get(docId);
+  if (!t || t.status !== 'uploading') return;
+  t.pauseRequested = true;
+  t.status = 'paused';
+  t.speedBps = 0;
+  if (t.activeXhr) {
+    try {
+      t.activeXhr.abort();
+    } catch {}
+  }
+  renderUploadQueueUI();
+}
+
+export async function resumeCloudUpload(docId: string): Promise<void> {
+  const t = uploadTasks.get(docId);
+  const doc = (state.docs || []).find((d) => d.id === docId);
+  if (!doc || !runtime.currentUser) {
+    uploadTasks.delete(docId);
+    renderUploadQueueUI();
+    return;
+  }
+  if (t) {
+    t.pauseRequested = false;
+    t.status = 'uploading';
+    t.error = undefined;
+    renderUploadQueueUI();
+  }
+  const cfg = getCloudConfig();
+  const userK = getActiveUserKey();
+  if (!userK) return;
+  const ok = await uploadKvCloudFile(cfg, userK, doc, runtime.currentUser.passHash);
+  if (ok) {
+    await syncVaultToCloud(true, { force: true });
+  }
+}
+
+export async function retryCloudUpload(docId: string): Promise<void> {
+  await resumeCloudUpload(docId);
+}
+
+export function dismissCloudUpload(docId: string): void {
+  const t = uploadTasks.get(docId);
+  if (t && t.status === 'uploading' && t.activeXhr) {
+    t.pauseRequested = true;
+    try {
+      t.activeXhr.abort();
+    } catch {}
+  }
+  uploadTasks.delete(docId);
+  renderUploadQueueUI();
+}
+
 /* --- Per-File Encrypted Cloudflare KV Engine (Chunked up to 100 MB in 1 GB Free Tier) --- */
 export async function uploadKvCloudFile(
   cfg: CloudConfig,
@@ -165,12 +322,13 @@ export async function uploadKvCloudFile(
   const docSize = getDocSizeBytes(doc);
   if (docSize > MAX_KV_FILE_BYTES) return false;
 
-  const sig = doc.fileHash || `${doc.id}:${docSize}:${doc.fileName || ''}`;
-  if (!prevAuthToken && doc.kvStored && doc.kvFileId === doc.id && doc.kvSyncedHash === sig) {
+  const targetKvId = doc.kvFileId || doc.id;
+  const sig = doc.fileHash || `${targetKvId}:${docSize}:${doc.fileName || ''}`;
+  if (!prevAuthToken && doc.kvStored && doc.kvFileId === targetKvId && doc.kvSyncedHash === sig) {
     return true;
   }
   const hasLocalBytes = Boolean(doc.fileDataUrl || doc.dataUrl || doc.fileBlob instanceof Blob);
-  if (!prevAuthToken && doc.kvStored && doc.kvFileId === doc.id && !hasLocalBytes) {
+  if (!prevAuthToken && doc.kvStored && doc.kvFileId === targetKvId && !hasLocalBytes) {
     return true; // Cloud-backed lazy doc already resides in KV
   }
 
@@ -182,61 +340,139 @@ export async function uploadKvCloudFile(
   if (authTok) headers['X-Vault-Auth'] = authTok;
   if (prevAuthToken) headers['X-Vault-Auth-Prev'] = prevAuthToken;
 
+  const trackInQueue = docSize >= 1024 * 1024 || uploadTasks.has(doc.id);
+  let task: UploadTask | null = null;
+  if (trackInQueue) {
+    task = uploadTasks.get(doc.id) || {
+      docId: doc.id,
+      name: doc.fileName || doc.name || 'file',
+      totalBytes: docSize,
+      uploadedBytes: 0,
+      chunkCount: Math.max(1, Math.ceil(docSize / KV_CHUNK_BYTES)),
+      completedChunks: new Set<number>(),
+      status: 'uploading',
+      speedBps: 0,
+      startedAt: Date.now(),
+      lastLoaded: 0,
+      lastTime: Date.now(),
+    };
+    task.status = 'uploading';
+    task.pauseRequested = false;
+    task.error = undefined;
+    uploadTasks.set(doc.id, task);
+    renderUploadQueueUI();
+  }
+
+  const updateProgress = (completedBytesBefore: number, chunkLoaded: number) => {
+    if (!task) return;
+    const now = Date.now();
+    const totalLoaded = Math.min(task.totalBytes, completedBytesBefore + chunkLoaded);
+    const dt = (now - task.lastTime) / 1000;
+    if (dt >= 0.25) {
+      const inst = (totalLoaded - task.lastLoaded) / dt;
+      task.speedBps = inst > 0 ? inst : task.speedBps;
+      task.lastLoaded = totalLoaded;
+      task.lastTime = now;
+    }
+    task.uploadedBytes = totalLoaded;
+    renderUploadQueueUI();
+  };
+
   let chunkCount = 1;
   try {
+    let totalBytes = 0;
+    let rawAll: Uint8Array | null = null;
     if (doc.fileBlob instanceof Blob) {
-      const totalBytes = doc.fileBlob.size;
-      if (totalBytes === 0 || totalBytes > MAX_KV_FILE_BYTES) return false;
-      if (totalBytes <= KV_CHUNK_BYTES) {
-        const plain = new Uint8Array(await doc.fileBlob.arrayBuffer());
-        const encryptedBytes = await encryptBinaryForCloud(plain, passHash);
-        const endpoint = `${baseUrl}/api/kv/file?user_id=${encodeURIComponent(userKeyStr)}&file_id=${encodeURIComponent(doc.id)}`;
-        const res = await fetchWithRetry(endpoint, { method: 'PUT', headers, body: encryptedBytes as BodyInit }, 3, 60000);
-        if (!res.ok) return false;
-        chunkCount = 1;
-      } else {
-        chunkCount = Math.ceil(totalBytes / KV_CHUNK_BYTES);
-        for (let i = 0; i < chunkCount; i++) {
-          const start = i * KV_CHUNK_BYTES;
-          const end = Math.min(totalBytes, start + KV_CHUNK_BYTES);
-          const sliceBytes = new Uint8Array(await doc.fileBlob.slice(start, end).arrayBuffer());
-          const encryptedBytes = await encryptBinaryForCloud(sliceBytes, passHash);
-          const partId = `${doc.id}.part${i}`;
-          const endpoint = `${baseUrl}/api/kv/file?user_id=${encodeURIComponent(userKeyStr)}&file_id=${encodeURIComponent(partId)}`;
-          const res = await fetchWithRetry(endpoint, { method: 'PUT', headers, body: encryptedBytes as BodyInit }, 3, 60000);
-          if (!res.ok) return false;
-        }
-      }
+      totalBytes = doc.fileBlob.size;
     } else {
-      const rawBytes = await docToRawBytes(doc);
-      if (!rawBytes || rawBytes.byteLength === 0 || rawBytes.byteLength > MAX_KV_FILE_BYTES) {
+      rawAll = await docToRawBytes(doc);
+      totalBytes = rawAll ? rawAll.byteLength : 0;
+    }
+    if (totalBytes === 0 || totalBytes > MAX_KV_FILE_BYTES) {
+      if (task) {
+        uploadTasks.delete(doc.id);
+        renderUploadQueueUI();
+      }
+      return false;
+    }
+
+    chunkCount = totalBytes <= KV_CHUNK_BYTES ? 1 : Math.ceil(totalBytes / KV_CHUNK_BYTES);
+    if (task) {
+      task.totalBytes = totalBytes;
+      task.chunkCount = chunkCount;
+    }
+
+    for (let i = 0; i < chunkCount; i++) {
+      if (task && task.pauseRequested) return false;
+      if (task && task.completedChunks.has(i)) continue;
+
+      const start = i * KV_CHUNK_BYTES;
+      const end = Math.min(totalBytes, start + KV_CHUNK_BYTES);
+      const plain =
+        doc.fileBlob instanceof Blob
+          ? new Uint8Array(await doc.fileBlob.slice(start, end).arrayBuffer())
+          : rawAll!.slice(start, end);
+      const encryptedBytes = await encryptBinaryForCloud(plain, passHash);
+      const partId = chunkCount === 1 ? targetKvId : `${targetKvId}.part${i}`;
+      const endpoint = `${baseUrl}/api/kv/file?user_id=${encodeURIComponent(userKeyStr)}&file_id=${encodeURIComponent(partId)}`;
+
+      const completedBefore = start;
+      const ratio = plain.byteLength / Math.max(1, encryptedBytes.byteLength);
+      const res = await putKvChunkWithProgress(
+        endpoint,
+        headers,
+        encryptedBytes,
+        (loaded) => updateProgress(completedBefore, loaded * ratio),
+        task
+      );
+      if (res.aborted || (task && task.pauseRequested)) {
+        if (task) {
+          task.status = 'paused';
+          task.speedBps = 0;
+          renderUploadQueueUI();
+        }
         return false;
       }
-      if (rawBytes.byteLength <= KV_CHUNK_BYTES) {
-        const encryptedBytes = await encryptBinaryForCloud(rawBytes, passHash);
-        const endpoint = `${baseUrl}/api/kv/file?user_id=${encodeURIComponent(userKeyStr)}&file_id=${encodeURIComponent(doc.id)}`;
-        const res = await fetchWithRetry(endpoint, { method: 'PUT', headers, body: encryptedBytes as BodyInit }, 3, 60000);
-        if (!res.ok) return false;
-        chunkCount = 1;
-      } else {
-        chunkCount = Math.ceil(rawBytes.byteLength / KV_CHUNK_BYTES);
-        for (let i = 0; i < chunkCount; i++) {
-          const start = i * KV_CHUNK_BYTES;
-          const end = Math.min(rawBytes.byteLength, start + KV_CHUNK_BYTES);
-          const encryptedBytes = await encryptBinaryForCloud(rawBytes.slice(start, end), passHash);
-          const partId = `${doc.id}.part${i}`;
-          const endpoint = `${baseUrl}/api/kv/file?user_id=${encodeURIComponent(userKeyStr)}&file_id=${encodeURIComponent(partId)}`;
-          const res = await fetchWithRetry(endpoint, { method: 'PUT', headers, body: encryptedBytes as BodyInit }, 3, 60000);
-          if (!res.ok) return false;
+      if (!res.ok) {
+        if (task) {
+          task.status = 'failed';
+          task.speedBps = 0;
+          task.error = `HTTP ${res.status || 'network'}`;
+          renderUploadQueueUI();
         }
+        return false;
+      }
+      if (task) {
+        task.completedChunks.add(i);
+        task.uploadedBytes = end;
+        renderUploadQueueUI();
       }
     }
   } catch (err) {
     console.warn('KV file upload failed:', doc.id, err);
+    if (task && !task.pauseRequested) {
+      task.status = 'failed';
+      task.speedBps = 0;
+      renderUploadQueueUI();
+    }
     return false;
   }
 
-  doc.kvFileId = doc.id;
+  if (task) {
+    task.status = 'done';
+    task.uploadedBytes = task.totalBytes;
+    task.speedBps = 0;
+    renderUploadQueueUI();
+    setTimeout(() => {
+      const cur = uploadTasks.get(doc.id);
+      if (cur && cur.status === 'done') {
+        uploadTasks.delete(doc.id);
+        renderUploadQueueUI();
+      }
+    }, 3500);
+  }
+
+  doc.kvFileId = targetKvId;
   doc.kvStored = true;
   doc.kvChunkCount = chunkCount;
   doc.kvSyncedHash = sig;
@@ -1683,6 +1919,43 @@ export async function checkAndAutoSyncOnOpen(): Promise<void> {
       }
       const decrypted = await decryptVaultPayload(encrypted, runtime.currentUser.passHash);
       if (decrypted.user) {
+        // Merge device registry & enforce remote device revocation
+        const revokedIds = Array.isArray(decrypted.user.revokedDeviceIds)
+          ? (decrypted.user.revokedDeviceIds as string[])
+          : [];
+        const localDevId = localStorage.getItem(LS_DEVICE_ID) || '';
+        if (localDevId && revokedIds.includes(localDevId)) {
+          showToast('This device was signed out remotely.', true);
+          await uiHooks.lockVault();
+          return;
+        }
+        if (revokedIds.length > 0) {
+          const mergedRevoked = Array.from(
+            new Set([...(runtime.currentUser.revokedDeviceIds || []), ...revokedIds])
+          );
+          runtime.currentUser.revokedDeviceIds = mergedRevoked;
+        }
+        if (Array.isArray(decrypted.user.devices)) {
+          const devMap = new Map<string, any>();
+          for (const d of runtime.currentUser.devices || []) {
+            if (d && d.id) devMap.set(d.id, d);
+          }
+          for (const d of decrypted.user.devices) {
+            if (!d || !d.id) continue;
+            if ((runtime.currentUser.revokedDeviceIds || []).includes(d.id)) continue;
+            const prev = devMap.get(d.id);
+            if (!prev || String(d.lastActiveAt || '') >= String(prev.lastActiveAt || '')) {
+              devMap.set(d.id, d);
+            }
+          }
+          runtime.currentUser.devices = Array.from(devMap.values()).slice(0, 15);
+          const uAll = getUsers();
+          if (uAll[userK]) {
+            uAll[userK].devices = runtime.currentUser.devices;
+            uAll[userK].revokedDeviceIds = runtime.currentUser.revokedDeviceIds;
+            saveUsers(uAll);
+          }
+        }
         if (decrypted.user.folders) mergeUserFoldersFromCloud(decrypted.user.folders);
         if (decrypted.user.avatar && !runtime.currentUser.avatar) {
           runtime.currentUser.avatar = decrypted.user.avatar;

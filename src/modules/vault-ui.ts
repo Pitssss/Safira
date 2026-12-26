@@ -4,6 +4,7 @@ import {
   closeCloudModal,
   closeGateRecoverModal,
   deleteKvCloudFile,
+  downloadKvCloudFile,
   ensureDocHydrated,
   openCloudModal,
   openGateRecoverModal,
@@ -85,7 +86,7 @@ export function buildCategoryNav(): void {
   if (!list) return;
   list.innerHTML = runtime.CATEGORIES.map(
     (c) => `
-    <div class="cs-nav-item ${state.category === c.id ? 'active' : ''}" data-cat="${c.id}" data-context-target="folder" onclick="setCategory('${c.id}')" oncontextmenu="handleFolderContextMenu(event, '${c.id}')">
+    <div class="cs-nav-item ${state.category === c.id ? 'active' : ''}" data-cat="${c.id}" data-context-target="folder" onclick="setCategory('${c.id}')" oncontextmenu="handleFolderContextMenu(event, '${c.id}')" ondragover="event.preventDefault(); this.classList.add('cs-drop-target');" ondragleave="this.classList.remove('cs-drop-target');" ondrop="handleFolderDrop(event, '${c.id}')">
       <div class="cs-nav-left">
         <span class="cs-folder-dot" style="background:${c.color || 'var(--folder-gold)'};"></span>
         <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:115px;" title="${escapeHtml(c.label)}">${escapeHtml(c.label)}</span>
@@ -115,7 +116,7 @@ export function renderQuickFolders(): void {
 
   const cardsHtml = runtime.CATEGORIES.map(
     (c) => `
-    <div class="cs-folder-card ${state.category === c.id ? 'active-folder' : ''}" data-cat="${c.id}" data-context-target="folder" onclick="setCategory('${c.id}')" oncontextmenu="handleFolderContextMenu(event, '${c.id}')">
+    <div class="cs-folder-card ${state.category === c.id ? 'active-folder' : ''}" data-cat="${c.id}" data-context-target="folder" onclick="setCategory('${c.id}')" oncontextmenu="handleFolderContextMenu(event, '${c.id}')" ondragover="event.preventDefault(); this.classList.add('cs-drop-target');" ondragleave="this.classList.remove('cs-drop-target');" ondrop="handleFolderDrop(event, '${c.id}')">
       <div class="cs-folder-icon" style="color:${c.color || 'var(--primary)'};">
         <svg width="15" height="15" viewBox="0 0 20 20" fill="none"><path d="M2.5 5.5C2.5 4.67 3.17 4 4 4H7.5L9.5 6H16C16.83 6 17.5 6.67 17.5 7.5V14.5C17.5 15.33 16.83 16 16 16H4C3.17 16 2.5 15.33 2.5 14.5V5.5Z" fill="${c.color ? c.color + '28' : 'var(--folder-bg)'}" stroke="currentColor" stroke-width="1.5"/></svg>
       </div>
@@ -685,6 +686,95 @@ export function updateInspector(doc: VaultDoc | null): void {
   if (modified) modified.textContent = doc.updatedAt ? new Date(doc.updatedAt).toLocaleDateString() : 'Recent';
   if (expiry) expiry.textContent = doc.expiry ? new Date(doc.expiry).toLocaleDateString() : 'No Expiry';
   if (notes) notes.textContent = doc.notes || 'No description notes provided.';
+  renderDocVersions(doc);
+}
+
+export function renderDocVersions(doc: VaultDoc | null): void {
+  const wrap = document.getElementById('insp-versions-wrap');
+  const list = document.getElementById('insp-versions-list');
+  if (!wrap || !list) return;
+  const versions = doc && Array.isArray(doc.versions) ? doc.versions : [];
+  if (!doc || versions.length === 0) {
+    wrap.style.display = 'none';
+    list.innerHTML = '';
+    return;
+  }
+  wrap.style.display = 'block';
+  list.innerHTML = versions
+    .map(
+      (v, idx) => `
+      <div class="cs-version-row">
+        <div style="min-width:0;">
+          <div style="font-size:12px; font-weight:600; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">v${versions.length - idx} · ${escapeHtml(v.fileName || doc.name)}</div>
+          <div style="font-size:11px; color:var(--text-dim);">${new Date(v.savedAt).toLocaleString()}</div>
+        </div>
+        <div style="display:flex; gap:4px; flex-shrink:0;">
+          <button type="button" class="btn btn-ghost" style="padding:3px 7px; font-size:11px;" onclick="downloadDocVersion('${doc.id}','${v.id}')">↓</button>
+          <button type="button" class="btn btn-ghost" style="padding:3px 7px; font-size:11px; color:var(--primary);" onclick="restoreDocVersion('${doc.id}','${v.id}')">Restore</button>
+        </div>
+      </div>`
+    )
+    .join('');
+}
+
+export async function downloadDocVersion(docId: string, versionId: string): Promise<void> {
+  const doc = state.docs.find((d) => d.id === docId);
+  const ver = doc && Array.isArray(doc.versions) ? doc.versions.find((v) => v.id === versionId) : null;
+  if (!doc || !ver) return;
+  let url = ver.fileDataUrl || '';
+  if (!url && ver.kvStored && ver.kvFileId && runtime.currentUser) {
+    const userK = getActiveUserKey();
+    if (!userK) return;
+    showToast('Fetching previous version from Cloud...');
+    const blob = await downloadKvCloudFile(
+      getCloudConfig(),
+      userK,
+      ver.kvFileId,
+      runtime.currentUser.passHash,
+      undefined,
+      ver.kvChunkCount || 1
+    );
+    if (blob) url = URL.createObjectURL(blob);
+  }
+  if (!url) {
+    showToast('Previous version data is unavailable.', true);
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = ver.fileName || doc.fileName || doc.name || 'version';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+export async function restoreDocVersion(docId: string, versionId: string): Promise<void> {
+  const doc = state.docs.find((d) => d.id === docId);
+  const ver = doc && Array.isArray(doc.versions) ? doc.versions.find((v) => v.id === versionId) : null;
+  if (!doc || !ver || !runtime.currentUser) return;
+  const userK = getActiveUserKey();
+  if (!userK) return;
+  if (!confirm(`Restore "${ver.fileName || doc.name}" from ${new Date(ver.savedAt).toLocaleString()}?`)) return;
+
+  doc.fileName = ver.fileName || doc.fileName;
+  doc.fileType = ver.fileType || doc.fileType;
+  doc.fileSize = ver.fileSize || doc.fileSize;
+  doc.fileHash = ver.fileHash || doc.fileHash;
+  doc.fileDataUrl = ver.fileDataUrl || null;
+  doc.fileBlob = null;
+  doc.kvFileId = ver.kvFileId || doc.kvFileId;
+  doc.kvChunkCount = ver.kvChunkCount || 1;
+  doc.kvStored = Boolean(ver.kvStored && ver.kvFileId);
+  doc.kvSyncedHash = undefined;
+  doc.updatedAt = new Date().toISOString();
+  revokeDocMediaUrls(doc.id);
+  await dbPutDoc(doc);
+  saveDocsMetaCache(userK, state.docs);
+  runtime.lastInspectorPreviewKey = null;
+  updateInspector(doc);
+  render();
+  showToast('Restored previous version!');
+  void syncVaultToCloud(true);
 }
 
 export function updateStorageWidget(): void {
@@ -696,22 +786,18 @@ export function updateStorageWidget(): void {
 
   const allItems = [...(state.docs || []), ...(state.trash || [])];
   let cloudRawBytes = 0;
-  let totalLocalBytes = 0;
   for (const d of allItems) {
     const sz = getDocSizeBytes(d);
-    totalLocalBytes += sz;
     if ((d.kvStored || sz <= MAX_KV_FILE_BYTES) && !d.localOnly) {
       cloudRawBytes += sz;
     }
   }
 
   if (usedEl) usedEl.textContent = formatStorageBytes(cloudRawBytes);
-  if (quotaLbl) quotaLbl.textContent = runtime.isCloudR2Available ? 'of 1 GB KV (+ R2)' : 'of 1 GB Cloud KV';
+  if (quotaLbl) quotaLbl.textContent = runtime.isCloudR2Available ? 'of 1 GB KV (+ R2)' : 'of 1 GB Cloud Vault';
   if (localSubEl) {
-    const quotaNote = runtime.browserStorageQuotaBytes
-      ? ' / ' + formatStorageBytes(runtime.browserStorageQuotaBytes)
-      : '';
-    localSubEl.textContent = 'Local Vault: ' + formatStorageBytes(totalLocalBytes) + quotaNote + ' · AES-256';
+    localSubEl.textContent =
+      allItems.length + ' file' + (allItems.length === 1 ? '' : 's') + ' · AES-256 Encrypted';
   }
   if (fillEl) {
     const pct = cloudRawBytes > 0 ? Math.min(100, (cloudRawBytes / VAULT_CLOUD_KV_QUOTA_BYTES) * 100) : 0;
@@ -1503,7 +1589,9 @@ export function render(): void {
             '</div>';
 
           return (
-            '<tr data-id="' +
+            '<tr draggable="true" ondragstart="handleDocDragStart(event, \'' +
+            d.id +
+            '\')" data-id="' +
             d.id +
             '" data-context-target="file" class="' +
             (isSelected ? 'selected ' : '') +
@@ -1693,8 +1781,19 @@ export function render(): void {
                 '</div>'
               : '';
 
+          const docExpiryState = computeStatus(d);
+          const expiryChipHtml =
+            !isTrashView && docExpiryState !== 'active'
+              ? '<span class="cs-expiry-chip ' +
+                docExpiryState +
+                '">' +
+                (docExpiryState === 'expired' ? 'Expired' : 'Expiring soon') +
+                '</span>'
+              : '';
           return (
-            '<div class="cs-grid-card ' +
+            '<div draggable="true" ondragstart="handleDocDragStart(event, \'' +
+            d.id +
+            '\')" class="cs-grid-card ' +
             (isSelected ? 'selected ' : '') +
             (isBulkChecked ? 'bulk-selected' : '') +
             '" data-id="' +
@@ -1707,6 +1806,7 @@ export function render(): void {
             d.id +
             '\')">' +
             '<div class="cs-grid-media-wrap">' +
+            expiryChipHtml +
             '<div class="cs-grid-select-wrap" onclick="event.stopPropagation(); toggleDocSelect(\'' +
             d.id +
             '\', event)" title="Select"><input type="checkbox" class="cs-select-cb" ' +
@@ -2037,12 +2137,35 @@ export async function saveDocument(): Promise<void> {
       targetDoc.userKey = userK;
       targetDoc.updatedAt = new Date().toISOString();
       if (state.fileData) {
+        // Snapshot previous version before replacing file
+        if (targetDoc.fileDataUrl || targetDoc.fileBlob instanceof Blob || targetDoc.kvStored) {
+          const prevVersions = Array.isArray(targetDoc.versions) ? [...targetDoc.versions] : [];
+          prevVersions.unshift({
+            id: 'v_' + Date.now() + Math.random().toString(36).slice(2, 5),
+            savedAt: targetDoc.updatedAt || targetDoc.addedAt,
+            fileName: targetDoc.fileName,
+            fileType: targetDoc.fileType,
+            fileSize: getDocSizeBytes(targetDoc),
+            fileDataUrl:
+              targetDoc.fileDataUrl && targetDoc.fileDataUrl.length <= 2 * 1024 * 1024
+                ? targetDoc.fileDataUrl
+                : null,
+            kvFileId: targetDoc.kvStored ? targetDoc.kvFileId || targetDoc.id : undefined,
+            kvChunkCount: targetDoc.kvChunkCount,
+            kvStored: targetDoc.kvStored,
+            fileHash: targetDoc.fileHash,
+          });
+          targetDoc.versions = prevVersions.slice(0, 5);
+        }
+        const hadKvVersion = Boolean(targetDoc.kvStored);
         revokeDocMediaUrls(targetDoc.id);
         targetDoc.fileDataUrl = state.fileData.dataUrl || null;
         targetDoc.fileBlob = state.fileData.blob || null;
         targetDoc.localOnly = !!state.fileData.localOnly;
+        targetDoc.kvFileId = hadKvVersion ? targetDoc.id + '_' + Date.now().toString(36) : undefined;
         targetDoc.kvSyncedHash = undefined;
         targetDoc.kvStored = false;
+        targetDoc.kvChunkCount = undefined;
         targetDoc.fileHash = state.fileData.fileHash || targetDoc.fileHash || undefined;
         targetDoc.pdfThumbnail = state.fileData.pdfThumbnail || null;
         targetDoc.fileName = state.fileData.name;
@@ -2517,6 +2640,10 @@ export function handleDocContextMenu(e: MouseEvent, docId: string): void {
         <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M8 2V11M8 11L4.5 7.5M8 11L11.5 7.5M2 14H14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
         Download
       </button>
+      <button class="cs-context-item" onclick="hideContextMenu(); if(typeof openShareLinkModal==='function') openShareLinkModal('${doc.id}')">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><circle cx="12" cy="3.5" r="2" stroke="currentColor" stroke-width="1.3"/><circle cx="4" cy="8" r="2" stroke="currentColor" stroke-width="1.3"/><circle cx="12" cy="12.5" r="2" stroke="currentColor" stroke-width="1.3"/><path d="M5.8 7L10.2 4.5M5.8 9L10.2 11.5" stroke="currentColor" stroke-width="1.3"/></svg>
+        Create Share Link
+      </button>
       <button class="cs-context-item" onclick="hideContextMenu(); if(typeof openQrSendModal==='function') openQrSendModal('${doc.id}')">
         <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><rect x="2" y="2" width="4.5" height="4.5" rx="0.8" stroke="currentColor" stroke-width="1.3"/><rect x="9.5" y="2" width="4.5" height="4.5" rx="0.8" stroke="currentColor" stroke-width="1.3"/><rect x="2" y="9.5" width="4.5" height="4.5" rx="0.8" stroke="currentColor" stroke-width="1.3"/><path d="M9.5 9.5H11.5V11.5H9.5V9.5ZM12 12H14V14H12V12Z" fill="currentColor"/></svg>
         Send via QR
@@ -2666,7 +2793,74 @@ export function handleDroppedFile(file: File): void {
   loadFileIntoForm(file, true, null, showFilePreview);
 }
 
+export function handleDocDragStart(ev: DragEvent, docId: string): void {
+  if (!ev.dataTransfer) return;
+  const ids =
+    state.selectedIds && state.selectedIds.has(docId) && state.selectedIds.size > 1
+      ? Array.from(state.selectedIds)
+      : [docId];
+  ev.dataTransfer.setData('application/x-safira-doc-ids', JSON.stringify(ids));
+  ev.dataTransfer.setData('text/plain', docId);
+  ev.dataTransfer.effectAllowed = 'move';
+}
+
+export async function handleFolderDrop(ev: DragEvent, targetCatId: string): Promise<void> {
+  ev.preventDefault();
+  ev.stopPropagation();
+  const el = ev.currentTarget as HTMLElement | null;
+  if (el) el.classList.remove('cs-drop-target');
+  if (!ev.dataTransfer) return;
+  const raw = ev.dataTransfer.getData('application/x-safira-doc-ids');
+  let ids: string[] = [];
+  if (raw) {
+    try {
+      ids = JSON.parse(raw);
+    } catch {}
+  }
+  if (!Array.isArray(ids) || ids.length === 0) return;
+
+  if (targetCatId === '__trash__') {
+    for (const id of ids) {
+      await deleteDoc(id);
+    }
+    return;
+  }
+
+  const userK = getActiveUserKey();
+  if (!userK) return;
+  let moved = 0;
+  for (const id of ids) {
+    const doc = state.docs.find((d) => d.id === id);
+    if (!doc || doc.category === targetCatId) continue;
+    doc.category = targetCatId;
+    doc.updatedAt = new Date().toISOString();
+    await dbPutDoc(doc);
+    moved++;
+  }
+  if (moved > 0) {
+    saveDocsMetaCache(userK, state.docs);
+    render();
+    showToast(`Moved ${moved} file${moved === 1 ? '' : 's'} to ${getCatLabel(targetCatId)}`);
+    const cfg = getCloudConfig();
+    if (isCloudConfigured(cfg) && cfg.autosync !== false) void syncVaultToCloud(true);
+  }
+}
+
 export function attachVaultUIListeners(): void {
+  const kbdPill = document.getElementById('search-kbd-pill');
+  if (kbdPill) {
+    const isMac = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
+    kbdPill.textContent = isMac ? '⌘K' : 'Ctrl K';
+  }
+  const trashNav = document.getElementById('nav-trash');
+  if (trashNav) {
+    trashNav.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      trashNav.classList.add('cs-drop-target');
+    });
+    trashNav.addEventListener('dragleave', () => trashNav.classList.remove('cs-drop-target'));
+    trashNav.addEventListener('drop', (e) => void handleFolderDrop(e as DragEvent, '__trash__'));
+  }
   const fCat = document.getElementById('f-category') as HTMLSelectElement | null;
   if (fCat) {
     fCat.addEventListener('change', function () {

@@ -711,6 +711,288 @@ export default {
         }
       }
 
+      // Zero-Knowledge Share Links API (password optional, expiry TTL, download limit)
+      if (url.pathname === '/api/share/create' && request.method === 'POST') {
+        try {
+          const body = (await request.json()) as {
+            user_id?: string;
+            file_name?: string;
+            file_type?: string;
+            file_size?: number;
+            chunk_count?: number;
+            expires_in_sec?: number;
+            max_downloads?: number;
+            has_password?: boolean;
+            salt_b64?: string;
+          };
+          const userId = String(body.user_id || '').trim();
+          if (!userId) {
+            return new Response(JSON.stringify({ error: 'Missing user_id' }), {
+              status: 400,
+              headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+            });
+          }
+          const rawAccount = env.VAULT_KV
+            ? await env.VAULT_KV.get('vault:' + userId)
+            : memoryCache.get(userId) || null;
+          if (!rawAccount) {
+            return new Response(JSON.stringify({ error: 'Unauthorized: account not found.' }), {
+              status: 401,
+              headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+            });
+          }
+          const authCheck = await authorizeUserRecord(rawAccount, vaultAuth, vaultAuthPrev);
+          if (!authCheck.allowed) {
+            return new Response(JSON.stringify({ error: 'Unauthorized.' }), {
+              status: 401,
+              headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+            });
+          }
+          const chunkCount = Math.max(1, Math.min(5, Number(body.chunk_count || 1)));
+          const expiresInSec = Math.max(300, Math.min(2592000, Number(body.expires_in_sec || 86400)));
+          const maxDownloads = Math.max(0, Math.min(1000, Number(body.max_downloads ?? 1)));
+          const randBytes = crypto.getRandomValues(new Uint8Array(12));
+          const shareId = Array.from(randBytes)
+            .map((b) => b.toString(16).padStart(2, '0'))
+            .join('')
+            .slice(0, 16);
+          const expiresAt = new Date(Date.now() + expiresInSec * 1000).toISOString();
+          const metaRecord = {
+            id: shareId,
+            user_id: userId,
+            file_name: String(body.file_name || 'document'),
+            file_type: String(body.file_type || 'application/octet-stream'),
+            file_size: Math.max(0, Number(body.file_size || 0)),
+            chunk_count: chunkCount,
+            has_password: Boolean(body.has_password),
+            salt_b64: String(body.salt_b64 || ''),
+            downloads: 0,
+            max_downloads: maxDownloads,
+            expires_at: expiresAt,
+            created_at: new Date().toISOString(),
+          };
+          if (env.VAULT_KV) {
+            await env.VAULT_KV.put('share_meta:' + shareId, JSON.stringify(metaRecord), {
+              expirationTtl: expiresInSec,
+            });
+          } else {
+            memoryCache.set('share_meta:' + shareId, JSON.stringify(metaRecord));
+          }
+          return new Response(
+            JSON.stringify({ success: true, id: shareId, expires_at: expiresAt, max_downloads: maxDownloads }),
+            { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          return new Response(JSON.stringify({ error: 'Invalid share payload: ' + message }), {
+            status: 400,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+      }
+
+      if (url.pathname === '/api/share/chunk') {
+        const shareId = url.searchParams.get('id') || '';
+        const part = Number(url.searchParams.get('part') || '0');
+        if (!/^[a-f0-9]{12,32}$/i.test(shareId) || !Number.isInteger(part) || part < 0 || part >= 5) {
+          return new Response(JSON.stringify({ error: 'Invalid share id or part' }), {
+            status: 400,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+        const metaRaw = env.VAULT_KV
+          ? await env.VAULT_KV.get('share_meta:' + shareId)
+          : (memoryCache.get('share_meta:' + shareId) as string | undefined) || null;
+        if (!metaRaw || typeof metaRaw !== 'string') {
+          return new Response(JSON.stringify({ error: 'Share link not found or expired' }), {
+            status: 404,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+        const meta = JSON.parse(metaRaw) as {
+          user_id: string;
+          expires_at: string;
+          downloads: number;
+          max_downloads: number;
+        };
+        const chunkKey = `share_chunk:${shareId}:${part}`;
+
+        if (request.method === 'PUT') {
+          const rawAccount = env.VAULT_KV
+            ? await env.VAULT_KV.get('vault:' + meta.user_id)
+            : memoryCache.get(meta.user_id) || null;
+          if (!rawAccount) {
+            return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+              status: 401,
+              headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+            });
+          }
+          const authCheck = await authorizeUserRecord(rawAccount, vaultAuth, vaultAuthPrev);
+          if (!authCheck.allowed) {
+            return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+              status: 401,
+              headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+            });
+          }
+          const buf = await request.arrayBuffer();
+          if (buf.byteLength > MAX_KV_FILE_BYTES) {
+            return new Response(JSON.stringify({ error: 'Share chunk too large' }), {
+              status: 413,
+              headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+            });
+          }
+          const remSec = Math.max(
+            60,
+            Math.ceil((new Date(meta.expires_at).getTime() - Date.now()) / 1000)
+          );
+          if (env.VAULT_KV) {
+            await env.VAULT_KV.put(chunkKey, buf, { expirationTtl: remSec });
+          } else {
+            memoryFileCache.set(chunkKey, buf);
+          }
+          return new Response(JSON.stringify({ success: true, part, size: buf.byteLength }), {
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+
+        if (request.method === 'GET') {
+          const expired = Date.now() > new Date(meta.expires_at).getTime();
+          const exhausted = meta.max_downloads > 0 && meta.downloads >= meta.max_downloads;
+          if (expired || exhausted) {
+            return new Response(
+              JSON.stringify({ error: expired ? 'Share link expired' : 'Download limit reached' }),
+              {
+                status: 410,
+                headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+              }
+            );
+          }
+          const buf = env.VAULT_KV
+            ? await env.VAULT_KV.get(chunkKey, 'arrayBuffer')
+            : memoryFileCache.get(chunkKey) || null;
+          if (!buf) {
+            return new Response(JSON.stringify({ error: 'Share chunk not found' }), {
+              status: 404,
+              headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+            });
+          }
+          return new Response(buf, {
+            headers: {
+              ...corsHeaders,
+              'Content-Type': 'application/octet-stream',
+              'Content-Length': String(buf.byteLength),
+            },
+          });
+        }
+      }
+
+      if (url.pathname === '/api/share/meta' && request.method === 'GET') {
+        const shareId = url.searchParams.get('id') || '';
+        if (!/^[a-f0-9]{12,32}$/i.test(shareId)) {
+          return new Response(JSON.stringify({ found: false }), {
+            status: 404,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+        const metaRaw = env.VAULT_KV
+          ? await env.VAULT_KV.get('share_meta:' + shareId)
+          : (memoryCache.get('share_meta:' + shareId) as string | undefined) || null;
+        if (!metaRaw || typeof metaRaw !== 'string') {
+          return new Response(JSON.stringify({ found: false }), {
+            status: 404,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+        const meta = JSON.parse(metaRaw) as {
+          id: string;
+          file_name: string;
+          file_type: string;
+          file_size: number;
+          has_password: boolean;
+          salt_b64: string;
+          chunk_count: number;
+          downloads: number;
+          max_downloads: number;
+          expires_at: string;
+        };
+        const expired = Date.now() > new Date(meta.expires_at).getTime();
+        const exhausted = meta.max_downloads > 0 && meta.downloads >= meta.max_downloads;
+        return new Response(
+          JSON.stringify({
+            found: true,
+            id: meta.id,
+            file_name: meta.file_name,
+            file_type: meta.file_type,
+            file_size: meta.file_size,
+            has_password: meta.has_password,
+            salt_b64: meta.salt_b64,
+            chunk_count: meta.chunk_count,
+            downloads: meta.downloads,
+            max_downloads: meta.max_downloads,
+            expires_at: meta.expires_at,
+            expired,
+            exhausted,
+          }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      if (url.pathname === '/api/share/consume' && request.method === 'POST') {
+        const shareId = url.searchParams.get('id') || '';
+        if (!/^[a-f0-9]{12,32}$/i.test(shareId)) {
+          return new Response(JSON.stringify({ allowed: false, error: 'Invalid share id' }), {
+            status: 400,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+        const metaRaw = env.VAULT_KV
+          ? await env.VAULT_KV.get('share_meta:' + shareId)
+          : (memoryCache.get('share_meta:' + shareId) as string | undefined) || null;
+        if (!metaRaw || typeof metaRaw !== 'string') {
+          return new Response(JSON.stringify({ allowed: false, error: 'Share link expired' }), {
+            status: 404,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+        const meta = JSON.parse(metaRaw) as {
+          expires_at: string;
+          downloads: number;
+          max_downloads: number;
+          [k: string]: unknown;
+        };
+        const expired = Date.now() > new Date(meta.expires_at).getTime();
+        const exhausted = meta.max_downloads > 0 && meta.downloads >= meta.max_downloads;
+        if (expired || exhausted) {
+          return new Response(
+            JSON.stringify({
+              allowed: false,
+              error: expired ? 'Share link expired' : 'Download limit reached',
+            }),
+            {
+              status: 410,
+              headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+            }
+          );
+        }
+        meta.downloads = Number(meta.downloads || 0) + 1;
+        const remSec = Math.max(
+          60,
+          Math.ceil((new Date(meta.expires_at).getTime() - Date.now()) / 1000)
+        );
+        if (env.VAULT_KV) {
+          await env.VAULT_KV.put('share_meta:' + shareId, JSON.stringify(meta), {
+            expirationTtl: remSec,
+          });
+        } else {
+          memoryCache.set('share_meta:' + shareId, JSON.stringify(meta));
+        }
+        const remaining = meta.max_downloads > 0 ? Math.max(0, meta.max_downloads - meta.downloads) : null;
+        return new Response(
+          JSON.stringify({ allowed: true, downloads: meta.downloads, remaining }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
       // Handle Manifest
       if (url.pathname === '/manifest.json') {
         const manifestJson = JSON.stringify({

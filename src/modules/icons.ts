@@ -8,6 +8,7 @@ export const LS_CLOUD_CONFIG = 'keepsafe_cloud_config_v2';
 export const LS_LAST_SYNC = 'keepsafe_last_sync_v2';
 export const LS_AUTOLOCK_MIN = 'safira_autolock_min_v1';
 export const LS_PASSKEY_CREDS = 'safira_passkey_v1';
+export const LS_DEVICE_ID = 'safira_device_id_v1';
 export const DEFAULT_CF_WORKER = 'https://safira.gbrielsales11.workers.dev';
 export const DB_NAME = 'KeepsafeVaultDB_v1';
 export const DB_VERSION = 1;
@@ -40,7 +41,7 @@ export const DEFAULT_CATEGORIES: VaultFolder[] = [
   { id: 'insurance', label: 'Insurance & Bills', icon: ICONS.insurance, color: '#10B981', isDefault: true },
   { id: 'medical', label: 'Medical Records', icon: ICONS.medical, color: '#EF4444', isDefault: true },
   { id: 'property', label: 'Property & Legal', icon: ICONS.property, color: '#F59E0B', isDefault: true },
-  { id: 'other', label: 'Other Documents', icon: ICONS.other, color: '#6B7280', isDefault: true },
+  { id: 'other', label: 'Uncategorized', icon: ICONS.other, color: '#6B7280', isDefault: true },
 ];
 
 export const FOLDER_COLORS: FolderColorOption[] = [

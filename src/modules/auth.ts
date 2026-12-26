@@ -23,6 +23,7 @@ import {
 import {
   ICONS,
   LS_AUTOLOCK_MIN,
+  LS_DEVICE_ID,
   LS_LAST_SYNC,
   LS_PASSKEY_CREDS,
   LS_REMEMBER,
@@ -44,6 +45,7 @@ import {
   uiHooks,
   userKey,
 } from './state';
+import { checkAndOpenSharedLinkView } from './share';
 import {
   buildCloudSyncPayload,
   buildKvManifestDocs,
@@ -74,6 +76,9 @@ export async function init(): Promise<void> {
     if (elIcCloseDetail && ICONS.close) elIcCloseDetail.innerHTML = ICONS.close;
 
     applyTheme();
+
+    const openedShare = await checkAndOpenSharedLinkView();
+    if (openedShare) return;
 
     const users = getUsers();
     const rememberedKey = localStorage.getItem(LS_REMEMBER);
@@ -770,6 +775,7 @@ export async function enterApp(opts?: { skipInitialPull?: boolean }): Promise<vo
   runtime.isLoadingVault = true;
   hideAllGates();
   uiHooks.refreshCategories();
+  if (runtime.currentUser) registerCurrentDevice(runtime.currentUser);
   updateProfile();
   document.getElementById('app')?.classList.add('ready');
   updateCloudStatusUI();
@@ -912,6 +918,7 @@ export function openProfileModal(): void {
   const alSel = document.getElementById('prof-autolock-select') as HTMLSelectElement | null;
   if (alSel) alSel.value = String(getAutoLockMinutes());
   refreshPasskeySettingsButton();
+  renderDevicesList();
 
   renderModalAvatarPreview();
   overlay.classList.add('show');
@@ -1355,20 +1362,167 @@ export function registerServiceWorker(): void {
   if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
     window.addEventListener('load', () => {
       navigator.serviceWorker
-        .register('./sw.js?v=13')
+        .register('./sw.js?v=14')
         .then((reg) => {
           reg.update().catch(() => {});
         })
         .catch(() => {});
     });
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!sessionStorage.getItem('safira_sw_v13_reloaded')) {
-        sessionStorage.setItem('safira_sw_v13_reloaded', '1');
+      if (!sessionStorage.getItem('safira_sw_v14_reloaded')) {
+        sessionStorage.setItem('safira_sw_v14_reloaded', '1');
         window.location.reload();
       }
     });
   }
 }
 
+/* ================= LOGGED-IN DEVICES & SESSION MANAGEMENT ================= */
+export function getOrCreateDeviceId(): string {
+  try {
+    let id = localStorage.getItem(LS_DEVICE_ID);
+    if (!id) {
+      const rand = crypto.getRandomValues(new Uint8Array(8));
+      id = 'dev_' + Array.from(rand).map((b) => b.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem(LS_DEVICE_ID, id);
+    }
+    return id;
+  } catch {
+    return 'dev_session';
+  }
+}
+
+export function getCurrentDeviceInfo(): { os: string; browser: string; label: string } {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  const os = /iPhone/i.test(ua)
+    ? 'iPhone'
+    : /iPad/i.test(ua)
+      ? 'iPad'
+      : /Android/i.test(ua)
+        ? 'Android'
+        : /Mac OS X/i.test(ua)
+          ? 'macOS'
+          : /Windows/i.test(ua)
+            ? 'Windows'
+            : /Linux/i.test(ua)
+              ? 'Linux'
+              : 'Device';
+  const browser = /Edg\//i.test(ua)
+    ? 'Edge'
+    : /Chrome\//i.test(ua) && !/Edg\//i.test(ua)
+      ? 'Chrome'
+      : /Firefox\//i.test(ua)
+        ? 'Firefox'
+        : /Safari\//i.test(ua) && !/Chrome\//i.test(ua)
+          ? 'Safari'
+          : 'Browser';
+  return { os, browser, label: `${os} · ${browser}` };
+}
+
+export function registerCurrentDevice(user: any): void {
+  if (!user) return;
+  const devId = getOrCreateDeviceId();
+  const info = getCurrentDeviceInfo();
+  const now = new Date().toISOString();
+  const list = Array.isArray(user.devices) ? [...user.devices] : [];
+  const idx = list.findIndex((d: any) => d && d.id === devId);
+  if (idx >= 0) {
+    list[idx] = { ...list[idx], ...info, lastActiveAt: now };
+  } else {
+    list.unshift({ id: devId, ...info, createdAt: now, lastActiveAt: now });
+  }
+  user.devices = list.slice(0, 15);
+  const key = user._key || userKey(user.name);
+  const users = getUsers();
+  if (users[key]) {
+    users[key].devices = user.devices;
+    saveUsers(users);
+  }
+}
+
+export function renderDevicesList(): void {
+  const host = document.getElementById('prof-devices-list');
+  if (!host || !runtime.currentUser) return;
+  const currentId = getOrCreateDeviceId();
+  const devices = Array.isArray(runtime.currentUser.devices) ? runtime.currentUser.devices : [];
+  if (devices.length === 0) {
+    host.innerHTML = '<div style="font-size:12px; color:var(--text-dim);">No active devices recorded yet.</div>';
+    return;
+  }
+  host.innerHTML = devices
+    .map((d) => {
+      const isCurrent = d.id === currentId;
+      const lastStr = d.lastActiveAt ? new Date(d.lastActiveAt).toLocaleString() : 'Active';
+      return `
+        <div class="cs-device-row">
+          <div style="min-width:0;">
+            <div style="font-size:12.5px; font-weight:600; color:var(--text);">${d.label || 'Device'}${
+              isCurrent ? ' <span class="cs-device-this">This device</span>' : ''
+            }</div>
+            <div style="font-size:11px; color:var(--text-dim);">${lastStr}</div>
+          </div>
+          ${
+            isCurrent
+              ? ''
+              : `<button type="button" class="btn btn-ghost" style="padding:3px 8px; font-size:11px; color:var(--bad);" onclick="revokeDevice('${d.id}')">Sign out</button>`
+          }
+        </div>`;
+    })
+    .join('');
+}
+
+export function revokeDevice(deviceId: string): void {
+  if (!runtime.currentUser || !deviceId) return;
+  const revoked = Array.isArray(runtime.currentUser.revokedDeviceIds)
+    ? [...runtime.currentUser.revokedDeviceIds]
+    : [];
+  if (!revoked.includes(deviceId)) revoked.push(deviceId);
+  runtime.currentUser.revokedDeviceIds = revoked.slice(-50);
+  runtime.currentUser.devices = (runtime.currentUser.devices || []).filter((d) => d.id !== deviceId);
+  const key = getActiveUserKey();
+  if (key) {
+    const users = getUsers();
+    if (users[key]) {
+      users[key].devices = runtime.currentUser.devices;
+      users[key].revokedDeviceIds = runtime.currentUser.revokedDeviceIds;
+      saveUsers(users);
+    }
+  }
+  renderDevicesList();
+  showToast('Device signed out (takes effect on its next sync).');
+  void syncVaultToCloud(true);
+}
+
+export function revokeOtherDevices(): void {
+  if (!runtime.currentUser) return;
+  const currentId = getOrCreateDeviceId();
+  const others = (runtime.currentUser.devices || []).filter((d) => d.id !== currentId);
+  if (others.length === 0) {
+    showToast('No other logged-in devices found.');
+    return;
+  }
+  const revoked = Array.isArray(runtime.currentUser.revokedDeviceIds)
+    ? [...runtime.currentUser.revokedDeviceIds]
+    : [];
+  for (const d of others) {
+    if (d.id && !revoked.includes(d.id)) revoked.push(d.id);
+  }
+  runtime.currentUser.revokedDeviceIds = revoked.slice(-50);
+  runtime.currentUser.devices = (runtime.currentUser.devices || []).filter((d) => d.id === currentId);
+  const key = getActiveUserKey();
+  if (key) {
+    const users = getUsers();
+    if (users[key]) {
+      users[key].devices = runtime.currentUser.devices;
+      users[key].revokedDeviceIds = runtime.currentUser.revokedDeviceIds;
+      saveUsers(users);
+    }
+  }
+  renderDevicesList();
+  showToast(`Signed out ${others.length} other device${others.length === 1 ? '' : 's'}.`);
+  void syncVaultToCloud(true);
+}
+
 uiHooks.enterApp = enterApp;
 uiHooks.showLogin = showLogin;
+uiHooks.lockVault = lockVault;
