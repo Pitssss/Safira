@@ -3,6 +3,7 @@ import {
   computeFileFingerprint,
   decryptDocFromLocalDB,
   encryptDocForLocalDB,
+  getLocalEncryptionKey,
 } from './crypto';
 import {
   DB_NAME,
@@ -88,6 +89,65 @@ export function openVaultDB(): Promise<IDBDatabase> {
   return dbPromise;
 }
 
+const META_CACHE_PREFIX = 'safira_meta_cache_v1_';
+
+export function saveDocsMetaCache(userK: string, docs: VaultDoc[]): void {
+  if (!userK || !Array.isArray(docs)) return;
+  try {
+    const slim = docs
+      .filter((d) => d && d.id)
+      .map((d) => ({
+        id: d.id,
+        userKey: d.userKey || userK,
+        name: d.name,
+        title: d.title,
+        category: d.category,
+        expiry: d.expiry,
+        tags: Array.isArray(d.tags) ? d.tags : undefined,
+        starred: d.starred,
+        fileName: d.fileName,
+        fileType: d.fileType,
+        fileSize: d.fileSize,
+        addedAt: d.addedAt,
+        editedAt: d.editedAt,
+        updatedAt: d.updatedAt,
+        kvFileId: d.kvFileId,
+        kvStored: d.kvStored,
+        kvChunkCount: d.kvChunkCount,
+        kvSyncedHash: d.kvSyncedHash,
+        localOnly: d.localOnly,
+      }));
+    localStorage.setItem(META_CACHE_PREFIX + userK, JSON.stringify(slim));
+  } catch {}
+}
+
+export function loadDocsMetaCache(userK: string): VaultDoc[] {
+  if (!userK) return [];
+  try {
+    const raw = localStorage.getItem(META_CACHE_PREFIX + userK);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as VaultDoc[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function clearDocsMetaCache(userK?: string | null): void {
+  try {
+    if (userK) {
+      localStorage.removeItem(META_CACHE_PREFIX + userK);
+      return;
+    }
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(META_CACHE_PREFIX)) keys.push(k);
+    }
+    keys.forEach((k) => localStorage.removeItem(k));
+  } catch {}
+}
+
 export async function dbGetAllDocs(
   userK: string,
   explicitPassHash?: string
@@ -102,9 +162,16 @@ export async function dbGetAllDocs(
       req.onsuccess = () => resolve((req.result as VaultDoc[]) || []);
       req.onerror = () => reject(req.error);
     });
+    const passHash = explicitPassHash || (runtime.currentUser && runtime.currentUser.passHash);
+    const aesKey = passHash ? await getLocalEncryptionKey(userK, passHash) : null;
     const out: VaultDoc[] = [];
-    for (const item of rawList) {
-      out.push(await decryptDocFromLocalDB(item, userK, explicitPassHash));
+    const BATCH_SIZE = 6;
+    for (let i = 0; i < rawList.length; i += BATCH_SIZE) {
+      const batch = rawList.slice(i, i + BATCH_SIZE);
+      const decrypted = await Promise.all(
+        batch.map((item) => decryptDocFromLocalDB(item, userK, explicitPassHash, aesKey))
+      );
+      out.push(...decrypted);
     }
     return out;
   } catch (err) {
@@ -271,6 +338,7 @@ export async function reconcileWithCloudDocs(
   state.docs = Array.from(mergedMap.values()).sort((a, b) =>
     (b.addedAt || '').localeCompare(a.addedAt || '')
   );
+  saveDocsMetaCache(userK, state.docs);
   uiHooks.render();
   return true;
 }
@@ -604,9 +672,9 @@ export async function loadDocs(): Promise<void> {
   if (!runtime.currentUser) return;
   const userK = getActiveUserKey()!;
   state.deletedIds = getDeletedDocIds(userK);
-  state.trash = await loadTrash();
+  const [trashItems, idbDocs] = await Promise.all([loadTrash(), dbGetAllDocs(userK)]);
+  state.trash = trashItems;
 
-  const idbDocs = await dbGetAllDocs(userK);
   let legacyDocs: VaultDoc[] = [];
   try {
     legacyDocs = JSON.parse(localStorage.getItem(String(runtime.currentUser.docsKey || '')) || '[]');
@@ -631,6 +699,7 @@ export async function loadDocs(): Promise<void> {
   } else {
     state.docs = legacyDocs;
   }
+  saveDocsMetaCache(userK, state.docs);
 }
 
 export async function saveDocs(): Promise<boolean> {
@@ -643,6 +712,7 @@ export async function saveDocs(): Promise<boolean> {
       const ok = await dbPutDoc(doc);
       if (!ok) throw new Error('IndexedDB write failed');
     }
+    saveDocsMetaCache(userK, state.docs);
     return true;
   } catch {
     const hasBlobs = state.docs.some((d) => d && d.fileBlob instanceof Blob);

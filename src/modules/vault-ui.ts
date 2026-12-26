@@ -73,6 +73,7 @@ import {
   refreshCategories,
   revokeDocMediaUrls,
   saveDocs,
+  saveDocsMetaCache,
   saveTrash,
   saveUserFolders,
 } from './storage';
@@ -935,6 +936,8 @@ export async function deleteDoc(id: string): Promise<void> {
   }
 
   state.docs = state.docs.filter((d) => d.id !== docId);
+  const delUserK = getActiveUserKey();
+  if (delUserK) saveDocsMetaCache(delUserK, state.docs);
   if (!state.trash) state.trash = [];
   const trashedDoc: VaultDoc = { ...doc, trashedAt: new Date().toISOString() };
   state.trash.unshift(trashedDoc);
@@ -976,6 +979,7 @@ export async function restoreDoc(id: string): Promise<void> {
   const uKey = getActiveUserKey();
   if (uKey) doc.userKey = uKey;
   state.docs.unshift(doc);
+  if (uKey) saveDocsMetaCache(uKey, state.docs);
   await dbPutDoc(doc);
 
   if (runtime.currentSelectedDocId === id) {
@@ -1183,6 +1187,8 @@ export async function bulkDeleteSelected(): Promise<void> {
   if (!confirm(`Move ${ids.length} selected file(s) to Trash?`)) return;
   const movedDocs = state.docs.filter((d) => state.selectedIds.has(d.id));
   state.docs = state.docs.filter((d) => !state.selectedIds.has(d.id));
+  const bulkDelK = getActiveUserKey();
+  if (bulkDelK) saveDocsMetaCache(bulkDelK, state.docs);
   if (!state.trash) state.trash = [];
   for (const d of movedDocs) {
     state.trash.unshift({ ...d, trashedAt: new Date().toISOString() });
@@ -1360,9 +1366,13 @@ export function render(): void {
 
   const viewSub = document.getElementById('view-sub');
   if (viewSub) {
-    const countVal = filtered.length;
-    viewSub.textContent =
-      countVal + ' ' + (isTrashView ? 'deleted item' : 'file') + (countVal !== 1 ? 's' : '');
+    if (runtime.isLoadingVault && state.docs.length === 0) {
+      viewSub.textContent = 'Loading vault...';
+    } else {
+      const countVal = filtered.length;
+      viewSub.textContent =
+        countVal + ' ' + (isTrashView ? 'deleted item' : 'file') + (countVal !== 1 ? 's' : '');
+    }
   }
 
   const profileCount = document.getElementById('profile-filecount');
@@ -1391,6 +1401,23 @@ export function render(): void {
   const empty = document.getElementById('empty-state');
 
   if (filtered.length === 0) {
+    if (runtime.isLoadingVault && state.docs.length === 0) {
+      if (tableContainer) tableContainer.style.display = 'none';
+      if (empty) empty.style.display = 'none';
+      if (grid) {
+        grid.style.display = 'grid';
+        const skelCards = Array.from({ length: 8 })
+          .map(
+            () =>
+              '<div class="cs-skeleton-card"><div class="cs-skeleton-thumb"></div><div class="cs-skeleton-line wide"></div><div class="cs-skeleton-line short"></div></div>'
+          )
+          .join('');
+        grid.innerHTML =
+          '<div class="cs-skeleton-banner"><span class="cs-skeleton-spinner"></span><span>Unlocking & syncing your encrypted vault...</span></div>' +
+          skelCards;
+      }
+      return;
+    }
     if (tableContainer) tableContainer.style.display = 'none';
     if (grid) grid.style.display = 'none';
     if (empty) {
@@ -1952,6 +1979,7 @@ export async function batchImportFiles(fileList: FileList | File[]): Promise<voi
   if (added > 0) {
     state.status = '__all__';
     runtime.currentSelectedDocId = state.docs[0] ? state.docs[0].id : null;
+    saveDocsMetaCache(userK, state.docs);
   }
   closeDocModal();
   render();
@@ -2059,6 +2087,7 @@ export async function saveDocument(): Promise<void> {
   showToast(state.editingId ? 'Document updated!' : 'Document saved successfully!');
 
   runtime.vaultHasPendingLocalChanges = true;
+  saveDocsMetaCache(userK, state.docs);
   if (targetDoc) {
     unmarkDocIdDeleted(targetDoc.id);
     const putOk = await dbPutDoc(targetDoc);

@@ -2144,3 +2144,91 @@
     text-align: center;
     flex-shrink: 0;
   }
+
+  /* ================= VAULT LOADING SKELETONS ================= */
+  .cs-skeleton-banner {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .cs-skeleton-spinner {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 2px solid var(--border);
+    border-top-color: var(--primary);
+    animation: csSpin 0.75s linear infinite;
+    flex-shrink: 0;
+  }
+  @keyframes csSpin {
+    to { transform: rotate(360deg); }
+  }
+  .cs-skeleton-card {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  :root[data-theme="light"] .cs-skeleton-card {
+    background: #FFFFFF;
+    border-color: rgba(29, 47, 143, 0.08);
+    box-shadow: var(--shadow-sm);
+  }
+  .cs-skeleton-thumb,
+  .cs-skeleton-line {
+    position: relative;
+    overflow: hidden;
+    background: var(--surface-3);
+    border-radius: 7px;
+  }
+  .cs-skeleton-thumb {
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    border-radius: 8px;
+  }
+  .cs-skeleton-line.wide {
+    height: 12px;
+    width: 78%;
+  }
+  .cs-skeleton-line.short {
+    height: 10px;
+    width: 46%;
+  }
+  .cs-skeleton-thumb::after,
+  .cs-skeleton-line::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.14) 50%,
+      transparent 100%
+    );
+    animation: csShimmer 1.35s infinite;
+  }
+  :root[data-theme="light"] .cs-skeleton-thumb::after,
+  :root[data-theme="light"] .cs-skeleton-line::after {
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.72) 50%,
+      transparent 100%
+    );
+  }
+  @keyframes csShimmer {
+    100% { transform: translateX(100%); }
+  }

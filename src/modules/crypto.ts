@@ -26,9 +26,20 @@ export async function bufferToBase64(buf: ArrayBuffer | Uint8Array): Promise<str
 }
 
 export async function base64ToBuffer(b64: string): Promise<Uint8Array> {
-  const res = await fetch('data:application/octet-stream;base64,' + b64);
-  const ab = await res.arrayBuffer();
-  return new Uint8Array(ab);
+  try {
+    const clean = b64.replace(/\s+/g, '');
+    const bin = atob(clean);
+    const len = bin.length;
+    const out = new Uint8Array(len);
+    for (let i = 0; i < len; i++) {
+      out[i] = bin.charCodeAt(i);
+    }
+    return out;
+  } catch {
+    const res = await fetch('data:application/octet-stream;base64,' + b64);
+    const ab = await res.arrayBuffer();
+    return new Uint8Array(ab);
+  }
 }
 
 export async function deriveVaultKey(secret: string, salt: Uint8Array): Promise<CryptoKey> {
@@ -166,14 +177,15 @@ export async function encryptDocForLocalDB(
 export async function decryptDocFromLocalDB(
   rec: VaultDoc,
   userK?: string,
-  explicitPassHash?: string
+  explicitPassHash?: string,
+  prederivedKey?: CryptoKey | null
 ): Promise<VaultDoc> {
   if (!rec || !rec._encPayload) return rec;
   const passHash = explicitPassHash || (runtime.currentUser && runtime.currentUser.passHash);
   const uKey = userK || rec.userKey || getActiveUserKey();
-  if (!passHash || !uKey) return rec;
+  if (!prederivedKey && (!passHash || !uKey)) return rec;
   try {
-    const aesKey = await getLocalEncryptionKey(uKey, passHash);
+    const aesKey = prederivedKey || (await getLocalEncryptionKey(uKey!, passHash!));
     if (!aesKey) return rec;
     const iv = await base64ToBuffer(rec._encPayload.iv);
     const ct = await base64ToBuffer(rec._encPayload.ct);

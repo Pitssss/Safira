@@ -30,6 +30,7 @@ export const runtime = {
   isCloudSyncInProgress: false,
   pendingCloudSyncRequest: false,
   isVaultHydrated: false,
+  isLoadingVault: false,
   vaultHasPendingLocalChanges: false,
   cloudVaultRev: null as number | null,
   cloudSyncVerified: false,

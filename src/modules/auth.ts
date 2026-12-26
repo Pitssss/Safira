@@ -47,6 +47,7 @@ import {
 import {
   buildCloudSyncPayload,
   buildKvManifestDocs,
+  clearDocsMetaCache,
   dbClearAllDocs,
   dbGetAllDocs,
   dbPutDoc,
@@ -54,6 +55,7 @@ import {
   getDocSizeBytes,
   isCloudConfigured,
   loadDocs,
+  loadDocsMetaCache,
   saveTrash,
 } from './storage';
 
@@ -446,8 +448,6 @@ export async function handleLogin(): Promise<void> {
   btn.classList.add('loading');
 
   try {
-    await new Promise((r) => setTimeout(r, 250));
-
     const hash = await sha256(pass);
     let skipInitialPull = false;
     if (hash !== users[key].passHash) {
@@ -515,7 +515,6 @@ export async function handleLogin(): Promise<void> {
       localStorage.removeItem(LS_REMEMBER);
     }
 
-    await new Promise((r) => setTimeout(r, 250));
     await enterApp({ skipInitialPull });
     showToast('Welcome back, ' + runtime.currentUser.name + '!');
   } catch (loginErr: any) {
@@ -714,7 +713,9 @@ export async function handleReset(): Promise<void> {
   localStorage.removeItem(LS_USERS);
   localStorage.removeItem(LS_REMEMBER);
   sessionStorage.removeItem(LS_SESSION);
+  clearDocsMetaCache();
   runtime.currentUser = null;
+  runtime.isLoadingVault = false;
 
   await dbClearAllDocs();
 
@@ -736,10 +737,13 @@ export async function lockVault(): Promise<void> {
       } catch {}
     }
   }
+  const prevKey = getActiveUserKey();
   sessionStorage.removeItem(LS_SESSION);
   localStorage.removeItem(LS_REMEMBER);
+  clearDocsMetaCache(prevKey);
   runtime.currentUser = null;
   runtime.isVaultHydrated = false;
+  runtime.isLoadingVault = false;
   runtime.vaultHasPendingLocalChanges = false;
   runtime.cloudVaultRev = null;
   runtime.cloudSyncVerified = false;
@@ -763,6 +767,7 @@ export async function lockVault(): Promise<void> {
 export async function enterApp(opts?: { skipInitialPull?: boolean }): Promise<void> {
   runtime.isVaultHydrated = false;
   runtime.vaultHasPendingLocalChanges = false;
+  runtime.isLoadingVault = true;
   hideAllGates();
   uiHooks.refreshCategories();
   updateProfile();
@@ -770,9 +775,21 @@ export async function enterApp(opts?: { skipInitialPull?: boolean }): Promise<vo
   updateCloudStatusUI();
   setupAutoLockTimer();
   void probeCloudR2Status();
+
+  const activeK = getActiveUserKey();
+  if (activeK && (!state.docs || state.docs.length === 0)) {
+    const cachedMeta = loadDocsMetaCache(activeK);
+    if (cachedMeta.length > 0) {
+      state.docs = cachedMeta;
+    }
+  }
   uiHooks.render();
+
   try {
     await loadDocs();
+    if (state.docs.length > 0) {
+      runtime.isLoadingVault = false;
+    }
     uiHooks.render();
   } catch (e) {
     console.error('loadDocs warning:', e);
@@ -786,7 +803,9 @@ export async function enterApp(opts?: { skipInitialPull?: boolean }): Promise<vo
       console.warn('Auto-sync on open warning:', e);
     }
   }
+  runtime.isLoadingVault = false;
   runtime.isVaultHydrated = true;
+  uiHooks.render();
 }
 
 export function updateProfile(): void {
@@ -1336,15 +1355,15 @@ export function registerServiceWorker(): void {
   if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
     window.addEventListener('load', () => {
       navigator.serviceWorker
-        .register('./sw.js?v=12')
+        .register('./sw.js?v=13')
         .then((reg) => {
           reg.update().catch(() => {});
         })
         .catch(() => {});
     });
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!sessionStorage.getItem('safira_sw_v12_reloaded')) {
-        sessionStorage.setItem('safira_sw_v12_reloaded', '1');
+      if (!sessionStorage.getItem('safira_sw_v13_reloaded')) {
+        sessionStorage.setItem('safira_sw_v13_reloaded', '1');
         window.location.reload();
       }
     });
