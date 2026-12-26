@@ -2381,3 +2381,8 @@
     background: var(--ok-bg);
     color: var(--ok);
   }
+  .navbar-search input[type="search"]::-webkit-search-cancel-button,
+  .cs-mobile-search-wrap input[type="search"]::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+  }

@@ -1530,6 +1530,11 @@ export function render(): void {
       if (isTrashView && state.fileTypeFilter === 'all' && !q) {
         empty.innerHTML =
           '<div style="width:48px; height:48px; border-radius:12px; background:var(--surface-3); display:inline-flex; align-items:center; justify-content:center; color:var(--text-faint); margin:0 auto 12px auto;"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M3 6H21M19 6V20C19 21.1 18.1 22 17 22H7C5.9 22 5 21.1 5 20V6M8 6V4C8 2.9 8.9 2 10 2H14C15.1 2 16 2.9 16 4V6" stroke="currentColor" stroke-width="1.8"/></svg></div><h3 style="margin:0 0 6px 0; font-size:16px;">Trash is empty</h3><p style="margin:0 0 16px 0; font-size:13px; color:var(--text-dim);">Deleted files will appear here and can be restored anytime.</p><button class="btn btn-primary" onclick="setCategory(\'__all__\')">Back to Files</button>';
+      } else if (q) {
+        empty.innerHTML =
+          '<div style="width:48px; height:48px; border-radius:12px; background:var(--surface-3); display:inline-flex; align-items:center; justify-content:center; color:var(--text-faint); margin:0 auto 12px auto;"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.8"/><path d="M16.5 16.5L21 21" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></div><h3 style="margin:0 0 6px 0; font-size:16px;">No files match \u201C' +
+          escapeHtml(q) +
+          '\u201D</h3><p style="margin:0 0 16px 0; font-size:13px; color:var(--text-dim);">Your files are safe — clear the search bar to see all items.</p><button class="btn btn-primary" onclick="var si=document.getElementById(\'search-input\'); var msi=document.getElementById(\'mobile-search-input\'); if(si) si.value=\'\'; if(msi) msi.value=\'\'; render();">Clear Search</button>';
       } else if (state.fileTypeFilter && state.fileTypeFilter !== 'all') {
         empty.innerHTML =
           '<div style="width:48px; height:48px; border-radius:12px; background:var(--surface-3); display:inline-flex; align-items:center; justify-content:center; color:var(--text-faint); margin:0 auto 12px auto;"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M14 2H6C4.9 2 4 2.9 4 4V20C4 21.1 4.9 22 6 22H18C19.1 22 20 21.1 20 20V8L14 2Z" stroke="currentColor" stroke-width="1.8"/><path d="M14 2V8H20" stroke="currentColor" stroke-width="1.8"/></svg></div><h3 style="margin:0 0 6px 0; font-size:16px;">No ' +
@@ -2965,6 +2970,7 @@ export function attachVaultUIListeners(): void {
       e.preventDefault();
       const search = document.getElementById('search-input') as HTMLInputElement | null;
       if (search) {
+        search.removeAttribute('readonly');
         search.focus();
         search.select();
       }

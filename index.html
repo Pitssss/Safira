@@ -331,7 +331,7 @@
     <!-- Search Bar with Shortcut -->
     <div class="navbar-search">
       <svg class="search-icon" width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.4"/><path d="M11 11L14.5 14.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
-      <input type="text" id="search-input" placeholder="Search files…" oninput="render()">
+      <input type="search" id="search-input" name="safira_vault_search_q" placeholder="Search files…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" readonly onfocus="this.removeAttribute('readonly')" oninput="render()">
       <span class="kbd-pill" id="search-kbd-pill">Ctrl K</span>
     </div>
 
@@ -426,7 +426,7 @@
     <main class="cs-main-stage">
       <div class="cs-mobile-search-wrap">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.4"/><path d="M11 11L14.5 14.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
-        <input type="text" id="mobile-search-input" placeholder="Search files..." oninput="var ds=document.getElementById('search-input'); if(ds) ds.value=this.value; render();">
+        <input type="search" id="mobile-search-input" name="safira_mobile_search_q" placeholder="Search files..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" readonly onfocus="this.removeAttribute('readonly')" oninput="var ds=document.getElementById('search-input'); if(ds) ds.value=this.value; render();">
       </div>
       <div class="cs-stage-header">
         <div class="cs-breadcrumbs">
@@ -1271,30 +1271,33 @@ CREATE POLICY "Allow anon access" ON keepsafe_vault FOR ALL USING (true) WITH CH
       <button type="button" class="icon-btn" onclick="closeShareLinkModal()" aria-label="Close">✕</button>
     </div>
     <div class="modal-body" style="display:flex; flex-direction:column; gap:12px;">
-      <div class="field" style="margin:0;">
-        <label>Optional Password</label>
-        <input type="password" id="share-link-password" placeholder="Leave blank for link-only access">
-      </div>
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+      <form autocomplete="off" onsubmit="event.preventDefault(); createShareLink();" style="margin:0; display:flex; flex-direction:column; gap:12px;">
+        <input type="text" autocomplete="username" style="display:none;" tabindex="-1" aria-hidden="true">
         <div class="field" style="margin:0;">
-          <label>Expires After</label>
-          <select id="share-link-expiry">
-            <option value="3600">1 hour</option>
-            <option value="86400" selected>24 hours</option>
-            <option value="604800">7 days</option>
-            <option value="2592000">30 days</option>
-          </select>
+          <label>Optional Password</label>
+          <input type="password" id="share-link-password" name="safira_share_link_pass" placeholder="Leave blank for link-only access" autocomplete="new-password" data-lpignore="true" data-1p-ignore="true">
         </div>
-        <div class="field" style="margin:0;">
-          <label>Download Limit</label>
-          <select id="share-link-limit">
-            <option value="1" selected>1 download (burn)</option>
-            <option value="5">5 downloads</option>
-            <option value="25">25 downloads</option>
-            <option value="0">Unlimited</option>
-          </select>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+          <div class="field" style="margin:0;">
+            <label>Expires After</label>
+            <select id="share-link-expiry">
+              <option value="3600">1 hour</option>
+              <option value="86400" selected>24 hours</option>
+              <option value="604800">7 days</option>
+              <option value="2592000">30 days</option>
+            </select>
+          </div>
+          <div class="field" style="margin:0;">
+            <label>Download Limit</label>
+            <select id="share-link-limit">
+              <option value="1" selected>1 download (burn)</option>
+              <option value="5">5 downloads</option>
+              <option value="25">25 downloads</option>
+              <option value="0">Unlimited</option>
+            </select>
+          </div>
         </div>
-      </div>
+      </form>
       <div id="share-link-result-wrap" style="display:none; background:var(--surface-2); border:1px solid var(--border); border-radius:10px; padding:12px;">
         <div style="font-size:11.5px; color:var(--ok); font-weight:700; margin-bottom:6px;">✓ Encrypted Link Ready</div>
         <div style="display:flex; gap:8px; align-items:center;">

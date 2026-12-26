@@ -789,6 +789,13 @@ export async function enterApp(opts?: { skipInitialPull?: boolean }): Promise<vo
       state.docs = cachedMeta;
     }
   }
+  ['search-input', 'mobile-search-input'].forEach((id) => {
+    const inp = document.getElementById(id) as HTMLInputElement | null;
+    if (inp) {
+      inp.value = '';
+      inp.setAttribute('readonly', '');
+    }
+  });
   uiHooks.render();
 
   try {
@@ -1374,15 +1381,15 @@ export function registerServiceWorker(): void {
   if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
     window.addEventListener('load', () => {
       navigator.serviceWorker
-        .register('./sw.js?v=15')
+        .register('./sw.js?v=16')
         .then((reg) => {
           reg.update().catch(() => {});
         })
         .catch(() => {});
     });
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!sessionStorage.getItem('safira_sw_v15_reloaded')) {
-        sessionStorage.setItem('safira_sw_v15_reloaded', '1');
+      if (!sessionStorage.getItem('safira_sw_v16_reloaded')) {
+        sessionStorage.setItem('safira_sw_v16_reloaded', '1');
         window.location.reload();
       }
     });
