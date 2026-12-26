@@ -64,6 +64,7 @@ export const uiHooks = {
   updateInspector: (_doc: VaultDoc | null) => {},
   updateStorageWidget: () => {},
   lockVault: async () => {},
+  refreshOpenDetail: (_id: string) => {},
 };
 
 let toastTimer: ReturnType<typeof setTimeout> | null = null;

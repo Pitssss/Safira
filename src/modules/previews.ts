@@ -447,13 +447,13 @@ export function renderCsvTable(csv: string): string {
 /* ================= DYNAMIC PDF ENGINE (THUMBNAILS & CANVAS VIEWER) ================= */
 export function isPdfDoc(doc: VaultDoc | null | undefined): boolean {
   if (!doc) return false;
-  const fileUrl = getDocMediaUrl(doc) || '';
-  if (!fileUrl) return false;
   const mime = (doc.fileType || (doc.fileBlob && doc.fileBlob.type) || '').toLowerCase();
   const fname = ((doc.fileName || '') + ' ' + (doc.name || '') + ' ' + (doc.title || '')).toLowerCase();
   if (mime === 'application/pdf' || mime.includes('/pdf')) return true;
-  if (fileUrl.startsWith('data:application/pdf')) return true;
   if (/\.pdf(\b|$)/i.test(fname)) return true;
+  const fileUrl = getDocMediaUrl(doc) || '';
+  if (!fileUrl) return false;
+  if (fileUrl.startsWith('data:application/pdf')) return true;
   const commaIdx = fileUrl.indexOf(';base64,');
   if (commaIdx > 0) {
     const headB64 = fileUrl.slice(commaIdx + 8, commaIdx + 24);

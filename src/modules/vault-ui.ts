@@ -141,6 +141,7 @@ export function renderQuickFolders(): void {
 
 export function setCategory(id: string): void {
   state.category = id;
+  state.status = '__all__';
   const navAll = document.getElementById('nav-all-files');
   if (navAll) navAll.classList.toggle('active', id === '__all__');
   document.querySelectorAll('.cs-nav-item[data-cat]').forEach((el) => {
@@ -538,7 +539,10 @@ export function updateInspector(doc: VaultDoc | null): void {
     encEl.style.color = isBlobOnly ? 'var(--primary)' : 'var(--ok)';
   }
 
-  const previewKey = doc.id + ':' + (doc.updatedAt || '');
+  const fileUrl = getDocMediaUrl(doc);
+  const pdfThumb = (doc.pdfThumbnail as string | undefined) || getPdfThumbFromCache(doc.id);
+  const vidThumb = (doc.videoThumbnail as string | undefined) || getVideoThumbFromCache(doc.id);
+  const previewKey = `${doc.id}:${doc.updatedAt || ''}:${fileUrl ? 1 : 0}:${pdfThumb || vidThumb ? 1 : 0}`;
   if (box && runtime.lastInspectorPreviewKey !== previewKey) {
     runtime.lastInspectorPreviewKey = previewKey;
     const oldVid = box.querySelector('video');
@@ -550,12 +554,9 @@ export function updateInspector(doc: VaultDoc | null): void {
       } catch {}
     }
 
-    const fileUrl = getDocMediaUrl(doc);
     const isDocPdf = isPdfDoc(doc);
     const isDocVideo = isVideoDoc(doc);
     const isDocAudio = isAudioDoc(doc);
-    const pdfThumb = (doc.pdfThumbnail as string | undefined) || getPdfThumbFromCache(doc.id);
-    const vidThumb = (doc.videoThumbnail as string | undefined) || getVideoThumbFromCache(doc.id);
 
     if (fileUrl && ((doc.fileType && doc.fileType.startsWith('image/')) || fileUrl.startsWith('data:image/'))) {
       box.innerHTML =
@@ -636,7 +637,21 @@ export function updateInspector(doc: VaultDoc | null): void {
         '</span></div><span style="font-size:12.5px; font-weight:600; color:var(--text); max-width:85%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' +
         escapeHtml(doc.fileName || doc.name || 'Document') +
         '</span></div>';
-      if (isDocPdf) void getPdfThumbnailUrl(doc);
+      if (isDocPdf) {
+        if (!fileUrl && doc.kvStored && doc.kvFileId) {
+          void ensureDocHydrated(doc).then((h) => {
+            if (h && getDocMediaUrl(h)) {
+              void getPdfThumbnailUrl(h);
+              if (runtime.currentSelectedDocId === doc.id) {
+                runtime.lastInspectorPreviewKey = null;
+                updateInspector(h);
+              }
+            }
+          });
+        } else {
+          void getPdfThumbnailUrl(doc);
+        }
+      }
     }
   }
 
@@ -1486,6 +1501,10 @@ export function render(): void {
   const grid = document.getElementById('doc-grid');
   const empty = document.getElementById('empty-state');
 
+  const canDrag =
+    typeof window !== 'undefined' &&
+    (!window.matchMedia || !window.matchMedia('(pointer: coarse)').matches);
+
   if (filtered.length === 0) {
     if (runtime.isLoadingVault && state.docs.length === 0) {
       if (tableContainer) tableContainer.style.display = 'none';
@@ -1589,9 +1608,10 @@ export function render(): void {
             '</div>';
 
           return (
-            '<tr draggable="true" ondragstart="handleDocDragStart(event, \'' +
-            d.id +
-            '\')" data-id="' +
+            '<' +
+            'tr ' +
+            (canDrag ? 'draggable="true" ondragstart="handleDocDragStart(event, \'' + d.id + '\')" ' : '') +
+            'data-id="' +
             d.id +
             '" data-context-target="file" class="' +
             (isSelected ? 'selected ' : '') +
@@ -1791,9 +1811,9 @@ export function render(): void {
                 '</span>'
               : '';
           return (
-            '<div draggable="true" ondragstart="handleDocDragStart(event, \'' +
-            d.id +
-            '\')" class="cs-grid-card ' +
+            '<div ' +
+            (canDrag ? 'draggable="true" ondragstart="handleDocDragStart(event, \'' + d.id + '\')" ' : '') +
+            'class="cs-grid-card ' +
             (isSelected ? 'selected ' : '') +
             (isBulkChecked ? 'bulk-selected' : '') +
             '" data-id="' +
@@ -2412,7 +2432,11 @@ export function openFullscreenPreview(id?: string): void {
       if (iconEl) iconEl.innerHTML = ICONS.all || '📄';
       bodyEl.innerHTML =
         '<div style="padding:28px; text-align:center; color:var(--text-dim); font-size:14px;">Fetching encrypted file from Cloud...</div>';
-      document.getElementById('preview-lightbox')?.classList.add('show');
+      const lbLoad = document.getElementById('preview-lightbox');
+      if (lbLoad) {
+        lbLoad.classList.add('show');
+        lbLoad.style.display = 'flex';
+      }
       setBodyModalLock(true);
       void ensureDocHydrated(doc).then((h) => {
         if (state.detailId !== doc.id) return;
@@ -2573,7 +2597,7 @@ export function closeFullscreenPreview(): void {
       bodyEl.innerHTML = '';
     }
     lb.classList.remove('show');
-    lb.style.display = 'none';
+    lb.style.display = '';
     setBodyModalLock(false);
   }
 }
@@ -2794,6 +2818,11 @@ export function handleDroppedFile(file: File): void {
 }
 
 export function handleDocDragStart(ev: DragEvent, docId: string): void {
+  const tgt = ev.target as HTMLElement | null;
+  if (tgt && tgt.closest('button, input, a, select, textarea')) {
+    ev.preventDefault();
+    return;
+  }
   if (!ev.dataTransfer) return;
   const ids =
     state.selectedIds && state.selectedIds.has(docId) && state.selectedIds.size > 1
@@ -2820,6 +2849,7 @@ export async function handleFolderDrop(ev: DragEvent, targetCatId: string): Prom
   if (!Array.isArray(ids) || ids.length === 0) return;
 
   if (targetCatId === '__trash__') {
+    if (!confirm(`Move ${ids.length} file${ids.length === 1 ? '' : 's'} to Trash?`)) return;
     for (const id of ids) {
       await deleteDoc(id);
     }
@@ -2988,5 +3018,6 @@ uiHooks.populateCategorySelect = populateCategorySelect;
 uiHooks.renderQuickFolders = renderQuickFolders;
 uiHooks.updateInspector = updateInspector;
 uiHooks.updateStorageWidget = updateStorageWidget;
+uiHooks.refreshOpenDetail = openDetail;
 
 export { dismissExpiryBanner, viewExpiringDocs };

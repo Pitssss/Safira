@@ -127,7 +127,9 @@ export function loadDocsMetaCache(userK: string): VaultDoc[] {
     const raw = localStorage.getItem(META_CACHE_PREFIX + userK);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as VaultDoc[]) : [];
+    return Array.isArray(parsed)
+      ? parsed.map((d) => ({ ...d, _metaCacheStub: true } as VaultDoc & { _metaCacheStub?: boolean }))
+      : [];
   } catch {
     return [];
   }
@@ -682,6 +684,7 @@ export async function loadDocs(): Promise<void> {
     legacyDocs = [];
   }
 
+  let nextDocs: VaultDoc[];
   if (idbDocs !== null) {
     if (legacyDocs.length > 0) {
       for (const doc of legacyDocs) {
@@ -695,11 +698,17 @@ export async function loadDocs(): Promise<void> {
         if (runtime.currentUser.docsKey) localStorage.removeItem(String(runtime.currentUser.docsKey));
       } catch {}
     }
-    state.docs = idbDocs.sort((a, b) => (b.addedAt || '').localeCompare(a.addedAt || ''));
+    nextDocs = idbDocs.sort((a, b) => (b.addedAt || '').localeCompare(a.addedAt || ''));
   } else {
-    state.docs = legacyDocs;
+    nextDocs = legacyDocs;
   }
-  saveDocsMetaCache(userK, state.docs);
+
+  if (nextDocs.length > 0 || !runtime.isLoadingVault || !state.docs || state.docs.length === 0) {
+    state.docs = nextDocs;
+  }
+  if (state.docs.length > 0 && !state.docs.some((d) => (d as VaultDoc & { _metaCacheStub?: boolean })._metaCacheStub)) {
+    saveDocsMetaCache(userK, state.docs);
+  }
 }
 
 export async function saveDocs(): Promise<boolean> {

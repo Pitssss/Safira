@@ -797,6 +797,10 @@ export async function enterApp(opts?: { skipInitialPull?: boolean }): Promise<vo
       runtime.isLoadingVault = false;
     }
     uiHooks.render();
+    const detailOverlay = document.getElementById('detail-overlay');
+    if (detailOverlay && detailOverlay.classList.contains('show') && state.detailId) {
+      uiHooks.refreshOpenDetail(state.detailId);
+    }
   } catch (e) {
     console.error('loadDocs warning:', e);
   }
@@ -808,6 +812,14 @@ export async function enterApp(opts?: { skipInitialPull?: boolean }): Promise<vo
     } catch (e) {
       console.warn('Auto-sync on open warning:', e);
     }
+  }
+  if (
+    runtime.cloudSyncVerified &&
+    state.docs.length > 0 &&
+    state.docs.every((d) => (d as { _metaCacheStub?: boolean })._metaCacheStub)
+  ) {
+    state.docs = [];
+    clearDocsMetaCache(activeK);
   }
   runtime.isLoadingVault = false;
   runtime.isVaultHydrated = true;
@@ -1362,15 +1374,15 @@ export function registerServiceWorker(): void {
   if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
     window.addEventListener('load', () => {
       navigator.serviceWorker
-        .register('./sw.js?v=14')
+        .register('./sw.js?v=15')
         .then((reg) => {
           reg.update().catch(() => {});
         })
         .catch(() => {});
     });
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!sessionStorage.getItem('safira_sw_v14_reloaded')) {
-        sessionStorage.setItem('safira_sw_v14_reloaded', '1');
+      if (!sessionStorage.getItem('safira_sw_v15_reloaded')) {
+        sessionStorage.setItem('safira_sw_v15_reloaded', '1');
         window.location.reload();
       }
     });
